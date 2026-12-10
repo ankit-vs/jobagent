@@ -25,3 +25,6 @@ resume.txt
 *.db
 *.pdf
 .DS_Store
+*.docx
+*.zip
+test_answer.txt
