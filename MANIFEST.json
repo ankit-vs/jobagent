@@ -1,0 +1,16 @@
+{
+  "version": "0.8.2",
+  "applies_to_version": "0.8.1",
+  "files": {
+    "CHANGELOG.md": "66de2cf3ca9888f87c7ebab5d29d7467b3308311d50b4b97db6ec85054db5538",
+    "UPDATE_NOTES.md": "fdc1f4aa4fa5a20ded9eee208797d53ba0fdc7c21f1157502e55d7c2eb97c2a6",
+    "VERSION": "ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb",
+    "pyproject.toml": "5d8a34402a7c37909d9bee772269212927ac164d22de7d44ba874fb9ad499c8f",
+    "src/jobagent/__init__.py": "2b7fd66536ec55e7642fb46a14bceb508a7bc6bb05ca73b45cc5cc5aea6faf74",
+    "src/jobagent/cli_ai.py": "4e1f349d22c1b984484b03bdcbcc15ebf4b401a88e7bec1e33d98e0671584fe7",
+    "src/jobagent/cli_form.py": "0342db960c128362e129efef542b86e111b7d391d4900099d4953df118817517",
+    "src/jobagent/cli_interactive.py": "f153ceb8022a9d831667005b804ac49509b7f572c63c33e4b628214783e63f25",
+    "src/jobagent/cli_profile.py": "661b2948c0a3e466ec83e2682be2a12eb6addabaed2938ed6b0674c1a2361557",
+    "tests/test_m3_ai.py": "a9383305bc54f999b60373c7b566149fa76ef6713c3f55cb72b0e486073e007f"
+  }
+}

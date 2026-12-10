@@ -1,0 +1,57 @@
+# EXAMPLE ONLY (fake values). Your real file is created by `agent profile` at ~/.job-agent/profile.yaml
+# (mode 600). Never commit, upload or paste the real file. Re-validate any time: agent profile check
+identity:
+  first_name: "Test"
+  last_name: "Person"
+  preferred_first_name: ""        # blank = never filled
+  email: "test.person@example.com"
+  phone: "+91 98765 43210"        # must include the +country code
+residence:
+  city: "Bengaluru"
+  region: "Karnataka"
+  country: "India"
+links:
+  linkedin: "https://www.linkedin.com/in/your-handle"
+  github: ""
+  portfolio: ""
+  website: ""
+current_company: "Acme Labs"
+current_title: "Senior AI Engineer"
+years_total: 8.5
+skill_years:                      # literal years per skill; a skill not listed is ASKED, never estimated
+  python: 7
+  langchain: 2
+# Countries where you may work WITHOUT sponsorship. Every other country is answered
+# "not authorised, sponsorship needed". Omit the key to have such questions asked instead.
+# Easiest: agent profile authorized set India, Germany
+authorized_countries:
+  - India
+# Per-country relocation (the job's country decides which block is used). No block = ask.
+work_auth:
+  India:
+    willing_to_relocate: true
+  Germany:
+    willing_to_relocate: true
+pay:                              # ANNUAL amounts in that country's currency; blank = never filled
+  India:
+    currency: INR
+    current: 3000000
+    expected: 4000000
+  Germany:
+    currency: EUR
+    expected: 90000
+notice_period_days: 30
+earliest_start: "Immediately"
+how_heard: "LinkedIn"
+eeo:                              # your own explicit answers; `decline` = pick the decline option; unset = left blank
+  gender: decline
+  veteran: decline
+resumes:                          # approved PDFs; picked by keywords (job title counts triple), else the default
+  - name: main
+    path: "/Users/you/Documents/resume-main.pdf"
+    default: true
+  - name: ml
+    path: "/Users/you/Documents/resume-ml.pdf"
+    keywords: ["machine learning", "mlops"]
+employment: []
+education: []

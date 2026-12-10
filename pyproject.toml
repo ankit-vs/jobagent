@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobagent"
+dynamic = ["version"]
+description = "Local LinkedIn Saved Jobs application agent (Playwright + SQLite)"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "playwright>=1.48",
+  "pydantic>=2.6",
+  "pyyaml>=6.0",
+  "pypdf>=4.0",  # resume text import (agent profile resume-text)
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+agent = "jobagent.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "jobagent.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "C901"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 20  # ratchet: lower it as the long functions in docs/ARCHITECTURE.md are split
+
+[tool.ruff.lint.per-file-ignores]
+"src/jobagent/browser/saved_jobs.py" = ["E501"]  # embedded JavaScript
+"src/jobagent/browser/snapshot.py" = ["E501"]  # embedded JavaScript
+"src/jobagent/browser/form_snapshot.py" = ["E501"]  # embedded JavaScript
+"src/jobagent/browser/job_page.py" = ["E501"]  # embedded JavaScript
+"src/jobagent/engine/skills.py" = ["E501"]  # vocabulary data
+"src/jobagent/engine/rules.py" = ["E501"]  # rule patterns (data)
+"src/jobagent/browser/form_extract.py" = ["E501"]
+"src/jobagent/cli_profile.py" = ["E501"]  # prompts
+"tests/*" = ["E501"]  # long inline HTML/JS fixtures
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+files = ["src/jobagent"]

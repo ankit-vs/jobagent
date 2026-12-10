@@ -1,0 +1,9 @@
+# EXAMPLE ONLY. Your real file is ~/.job-agent/answers.yaml (mode 600), written by:
+#   agent review --answer ID      or      agent answers set KEY VALUE
+# Keys are known intents (agent answers show --intents) or q:<hash> for one exact question text.
+answers:
+  referral.source:
+    value: LinkedIn
+    verified: true
+    source: manual
+    last_confirmed: "2026-11-27"

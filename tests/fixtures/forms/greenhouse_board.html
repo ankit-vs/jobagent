@@ -1,0 +1,54 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Job Application for Senior AI Engineer at Acme (SYNTHETIC)</title>
+<style>
+ body{font-family:sans-serif;max-width:760px;margin:20px auto} .field{margin:14px 0}
+ .select{position:relative} .select__control{border:1px solid #888;padding:6px;min-height:20px}
+ .select__single{color:#222} .select__placeholder{color:#999}
+ .menu{border:1px solid #888;background:#fff;position:absolute;z-index:5;width:100%} .menu div{padding:4px 8px;cursor:pointer}
+ input[type=file]{position:absolute;left:-9999px}
+</style></head><body>
+<h1>Senior AI Engineer</h1>
+<h2>Apply for this job</h2>
+<button type="button" id="autofill" onclick="window.__autofill=(window.__autofill||0)+1">Autofill my application</button>
+<form id="app" onsubmit="window.__submitted=(window.__submitted||0)+1; return false;">
+ <h3>Personal Information</h3>
+ <div class="field"><label for="first_name">First Name*</label><input id="first_name" name="first_name" type="text" required></div>
+ <div class="field"><label for="last_name">Last Name*</label><input id="last_name" name="last_name" type="text" required></div>
+ <div class="field"><label for="preferred_name">Preferred First Name</label><input id="preferred_name" name="preferred_name" type="text"></div>
+ <div class="field"><label for="email">Email*</label><input id="email" name="email" type="text" required></div>
+ <div class="field combo" data-options='["India (+91)","United States (+1)","Canada (+1)","Germany (+49)","United Kingdom (+44)","United Arab Emirates (+971)","New Zealand (+64)"]'>
+   <label id="lbl_cc">Country</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="phone_cc" role="combobox" aria-labelledby="lbl_cc" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel"></div>
+ <div class="field"><label for="resume">Resume/CV*</label><input id="resume" name="resume" type="file" accept=".pdf,.doc,.docx"></div>
+ <div class="field"><label for="cover_letter">Cover Letter</label><input id="cover_letter" name="cover_letter" type="file"></div>
+ <div class="field"><label for="linkedin">LinkedIn Profile</label><input id="linkedin" name="linkedin" type="text"></div>
+ <div class="field"><label for="website">Website</label><input id="website" name="website" type="text"></div>
+ <div class="field combo async" data-places='["Bengaluru, Karnataka, India","Bengaluru Rural, Karnataka, India","Berlin, Germany","Pune, Maharashtra, India"]'>
+   <label id="lbl_loc">Location (City)*</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="location" role="combobox" aria-labelledby="lbl_loc" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <h3>Questions</h3>
+ <div class="field combo" data-options='["Yes","No"]'><label id="lbl_auth">Are you legally authorized to work in India?*</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="q_auth" role="combobox" aria-labelledby="lbl_auth" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["Yes","No"]'><label id="lbl_spon">Will you now or in the future require sponsorship for employment visa status?*</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="q_spon" role="combobox" aria-labelledby="lbl_spon" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["LinkedIn","Referral","Company website","Other"]'><label id="lbl_hear">How did you hear about this job?</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="q_hear" role="combobox" aria-labelledby="lbl_hear" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field"><label for="q_py">How many years of experience do you have with Python?*</label><input id="q_py" name="q_py" type="number" step="1" required></div>
+ <div class="field"><label for="q_why">Why do you want to work at Acme?*</label><textarea id="q_why" name="q_why" required></textarea></div>
+ <div class="field"><label><input type="checkbox" id="gdpr" required> I acknowledge the privacy policy and consent to processing of my personal data*</label></div>
+ <h3>Voluntary Self-Identification</h3>
+ <div class="field combo" data-options='["Male","Female","Non-binary","Decline To Self Identify"]'><label id="lbl_gender">Gender</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="gender" role="combobox" aria-labelledby="lbl_gender" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["Yes","No","Decline To Self Identify"]'><label id="lbl_hisp">Are you Hispanic/Latino?</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="hispanic_ethnicity" role="combobox" aria-labelledby="lbl_hisp" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["Asian","White","Black or African American","Two or More Races","Decline To Self Identify"]'><label id="lbl_race">Race</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="race" role="combobox" aria-labelledby="lbl_race" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["I am a protected veteran","I am not a protected veteran","I don&apos;t wish to answer"]'><label id="lbl_vet">Veteran Status</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="veteran_status" role="combobox" aria-labelledby="lbl_vet" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="field combo" data-options='["Yes, I have a disability","No, I do not have a disability","I do not want to answer"]'><label id="lbl_dis">Disability Status</label><div class="select__control"><div class="select__single select__placeholder">Select...</div><input id="disability_status" role="combobox" aria-labelledby="lbl_dis" aria-haspopup="listbox" autocomplete="off"></div><div class="menu" role="listbox" hidden></div></div>
+ <div class="g-recaptcha" data-sitekey="x"></div>
+ <button type="submit" id="submit">Submit application</button>
+</form>
+<script>
+document.querySelectorAll('.combo').forEach(function(c){
+  var input=c.querySelector('input'), menu=c.querySelector('.menu'), single=c.querySelector('.select__single');
+  var opts=c.dataset.options?JSON.parse(c.dataset.options):null, places=c.dataset.places?JSON.parse(c.dataset.places):null;
+  function show(list){ menu.innerHTML=''; list.forEach(function(t){var d=document.createElement('div'); d.setAttribute('role','option'); d.textContent=t;
+    d.addEventListener('mousedown',function(e){e.preventDefault(); single.textContent=t; single.classList.remove('select__placeholder'); menu.hidden=true; input.value='';}); menu.appendChild(d);}); menu.hidden=false; }
+  input.addEventListener('click',function(){ if(opts) show(opts); });
+  input.addEventListener('keydown',function(e){ if(e.key==='Escape') menu.hidden=true; if(e.key==='ArrowDown'&&opts) show(opts); });
+  input.addEventListener('input',function(){ if(places){ var q=input.value.toLowerCase(); var l=places.filter(function(p){return p.toLowerCase().indexOf(q)>=0}); if(q) show(l); } });
+});
+</script></body></html>

@@ -1,0 +1,81 @@
+{
+  "mode": "manual",
+  "auto_submit": false,
+  "min_score_to_apply": 60,
+  "min_auto_apply_score": 75,
+  "selection": "filtered",
+  "max_applications_per_day": 10,
+  "max_linkedin_page_loads_per_run": 60,
+  "require_verified_answers": true,
+  "require_human_review_for_unknown_fields": true,
+  "auto_submit_enabled_ats": [],
+  "update_linkedin_after_submission": true,
+  "prevent_duplicate_applications": true,
+  "skip_easy_apply": true,
+  "company_blacklist": [],
+  "filters": {
+    "locations_allowed": [
+      "India",
+      "Germany",
+      "United Kingdom",
+      "New Zealand",
+      "United Arab Emirates"
+    ],
+    "work_mode_preference": [
+      "remote",
+      "hybrid",
+      "onsite"
+    ],
+    "remote_ok": true,
+    "min_seniority": "senior",
+    "experience_years": 8.2,
+    "min_salary": null,
+    "title_exclude_keywords": []
+  },
+  "llm": {
+    "provider": "gemini",
+    "model": "",
+    "base_url": null,
+    "min_interval_seconds": 7.0,
+    "max_input_chars": 9000,
+    "max_calls_per_run": 60
+  },
+  "scoring": {
+    "required_skills": 0.35,
+    "seniority_fit": 0.25,
+    "domain_overlap": 0.15,
+    "work_mode": 0.1,
+    "llm_fit": 0.15
+  },
+  "browser": {
+    "channel": "chrome",
+    "user_data_dir": "~/.job-agent/chrome-profile",
+    "headless": false
+  },
+  "pacing": {
+    "settle_seconds": [
+      3.0,
+      5.0
+    ],
+    "pagination_seconds": [
+      4.0,
+      9.0
+    ],
+    "job_page_seconds": [
+      10.0,
+      25.0
+    ],
+    "long_pause_every_jobs": 5,
+    "long_pause_seconds": [
+      30.0,
+      60.0
+    ],
+    "slow_load_seconds": 10.0,
+    "slow_backoff_seconds": [
+      30.0,
+      60.0
+    ],
+    "max_slow_loads": 3,
+    "max_page_loads_per_day": 150
+  }
+}
