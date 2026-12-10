@@ -56,6 +56,42 @@ def related_answers(bank: AnswerBank, label: str, n: int = 3) -> list[tuple[str,
     return [(q, a) for _, q, a in scored[:n]]
 
 
+def _apply_skip_rules(paths: Paths, items: list[Item]) -> list[Item]:
+    """Drop questions an LLM cannot know ("Website", "GitHub"...), per engine/skiplist.py."""
+    from .engine import skiplist
+
+    phrases = skiplist.active_phrases(paths.skip_questions_file)
+    keep: list[Item] = []
+    silent: list[str] = []
+    for it in items:
+        d = skiplist.decide(it.label, it.required, phrases)
+        if d.action == "draft":
+            keep.append(it)
+        elif d.action == "skip":
+            silent.append(it.label[:40])
+        else:
+            kind = "required" if it.required else "optional"
+            print(
+                f"\n  '{it.label[:70]}' ({kind}) looks like '{d.phrase}' (match {d.score:.2f}): "
+                "the model cannot know this."
+            )
+            raw = prompts.read_single_line(
+                "      [Enter] skip the AI for it   [d] let the AI draft it anyway: "
+            ).lower()
+            if raw.startswith("d"):
+                keep.append(it)
+            else:
+                silent.append(it.label[:40] + " (you chose)")
+    if silent:
+        print(
+            f"  not sent to the AI ({len(silent)}): "
+            + "; ".join(silent[:8])
+            + (" ..." if len(silent) > 8 else "")
+            + "   (change with: agent profile skip-questions)"
+        )
+    return keep
+
+
 def ai_drafts(
     paths: Paths, profile: Profile, bank: AnswerBank, items: list[Item],
     *, job_title: str = "", company: str = "", with_resume: bool = True,
@@ -67,7 +103,7 @@ def ai_drafts(
     """
     from .engine.llm_answers import build_prompt
 
-    usable = [i for i in items if i.bank_key is not None][:MAX_QUESTIONS]
+    usable = _apply_skip_rules(paths, [i for i in items if i.bank_key is not None])[:MAX_QUESTIONS]
     if not usable:
         return {}
     try:
@@ -131,9 +167,24 @@ def projects_cmd(paths: Paths, args: argparse.Namespace) -> int:
     if act == "list":
         if not p.projects:
             print("PROJECTS: none yet. Add one: agent profile projects add")
-        for pr in p.projects:
-            print(f"  {pr.name}" + (f"  ({pr.company})" if pr.company else "")
-                  + (f"  tech: {', '.join(pr.tech)}" if pr.tech else ""))  # fmt: skip
+        if p.projects:
+            from .engine.render import table
+
+            print(
+                table(
+                    ["project", "company", "role", "tech"],
+                    [
+                        [
+                            pr.name,
+                            pr.company or "-",
+                            (pr.role or "-")[:40],
+                            ", ".join(pr.tech) or "-",
+                        ]
+                        for pr in p.projects
+                    ],
+                    left=True,
+                )
+            )
         return EXIT_OK
     if act == "remove":
         want = " ".join(names[1:]).strip().lower()

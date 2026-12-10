@@ -35,6 +35,10 @@ class Paths:
         return self.root / "resume.txt"
 
     @property
+    def skip_questions_file(self) -> Path:
+        return self.root / "skip_questions.yaml"
+
+    @property
     def runs_dir(self) -> Path:
         return self.root / "runs"
 

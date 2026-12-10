@@ -59,3 +59,40 @@ def read_values(target: Any, fields: list[Field]) -> dict[int, str]:
         if v and norm(v) != norm(f.label):
             out[f.ord] = v
     return out
+
+
+_DROPDOWNS_JS = """() => {
+  const out = {};
+  const lab = (e) => ((e.getAttribute('aria-label') ||
+    (e.labels && e.labels[0] && e.labels[0].innerText) || e.id || e.name || '') + '')
+    .trim().slice(0, 80);
+  document.querySelectorAll('select').forEach((e, i) => {
+    const o = e.options[e.selectedIndex];
+    out[(lab(e) || 'select') + '#' + i] = o ? (o.text || '').trim() : '';
+  });
+  document.querySelectorAll('[role=combobox], input[aria-haspopup]').forEach((e, i) => {
+    let v = (e.value || '').trim();
+    if (!v) {
+      const n = e.closest('[class*=select], [class*=Select], .field, div');
+      const sv = n && n.querySelector('[class*=single-value], [class*=singleValue]');
+      v = sv ? (sv.innerText || '').trim() : '';
+    }
+    out[(lab(e) || 'combobox') + '#' + i] = v;
+  });
+  return out;
+}"""
+
+
+def dropdown_fingerprint(target: Any) -> dict[str, str]:
+    """What every dropdown currently shows (pure read: nothing is clicked or focused)."""
+    try:
+        got = target.evaluate(_DROPDOWNS_JS) or {}
+        return {str(k): str(v) for k, v in got.items()}
+    except Exception:  # noqa: BLE001 - unreadable page: no comparison possible
+        return {}
+
+
+def changed_dropdowns(before: dict[str, str], after: dict[str, str]) -> list[tuple[str, str, str]]:
+    """(dropdown, value before, value after) for every dropdown that changed while we read."""
+    return [(k.rsplit("#", 1)[0], before[k], after.get(k, ""))
+            for k in before if k in after and before[k] != after[k]]  # fmt: skip

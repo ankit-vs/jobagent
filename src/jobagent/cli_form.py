@@ -11,6 +11,7 @@ import argparse
 import json
 import logging
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -320,10 +321,22 @@ def _interact(args: argparse.Namespace, ctx: RunContext, page: Any, adapter: Ada
     return a, results
 
 
-def _one_form(
+@dataclass
+class Prepared:
+    """A form that has been opened, analysed, filled and reported (nothing submitted)."""
+
+    adapter: Adapter
+    work: Any  # the page the form is on (a new tab if Apply opened one)
+    a: Analysis
+    results: list[FieldResult]
+    jc: JobContext
+    execute: bool
+
+
+def _prepare_form(
     ctx: RunContext, page: Any, job: dict[str, Any], url: str, host: str, profile: Profile,
     bank: AnswerBank, args: argparse.Namespace, country_arg: str | None, pacer: Any, index: int,
-) -> dict[str, int] | None:  # fmt: skip
+) -> Prepared:  # fmt: skip
     adapter = adapter_for(url)
     execute = (adapter.fill_allowed or args.any_host) and not args.plan_only
     _open_form(page, adapter, url, pacer)
@@ -360,22 +373,39 @@ def _one_form(
     if not execute:
         why = "plan only" if args.plan_only else f"no verified adapter for {host} (use --any-host)"
         print(f"\n  (not filled: {why})")
+    return Prepared(adapter, work, a, results, jc, execute)
+
+
+def _record_form(ctx: RunContext, job: dict[str, Any], host: str, p: Prepared) -> int:
+    """Save the field log and queue the questions only you can answer; returns open questions."""
+    if job["id"] is None or ctx.conn is None:
+        return 0
+    if p.results:
+        repo.save_form_fields(ctx.conn, job["id"], ctx.run_id, host, p.results)
+    new, keys = _queue(ctx.conn, job["id"], host, p.a, p.results)
+    closed = repo.reconcile_questions(ctx.conn, job["id"], keys)
+    if new or closed or keys:
+        print(f"  questions for you: {len(keys)} open ({new} new, {closed} now resolved)")
+    return len(keys)
+
+
+def _one_form(
+    ctx: RunContext, page: Any, job: dict[str, Any], url: str, host: str, profile: Profile,
+    bank: AnswerBank, args: argparse.Namespace, country_arg: str | None, pacer: Any, index: int,
+) -> dict[str, int] | None:  # fmt: skip
+    p = _prepare_form(ctx, page, job, url, host, profile, bank, args, country_arg, pacer, index)
+    a, results = p.a, p.results
     interactive = bool(args.ask or args.learn or getattr(args, "ai", False))
     if sys.stdin.isatty() and (args.pause or (interactive and not args.no_hold)):
         print("\n  Chrome stays open. Review the form; to apply, submit it yourself in Chrome")
         print("  (the agent never clicks Submit). Nothing is marked as applied by the agent.")
+        print("  To track the application and verify the submission, use: agent apply")
         input("  >> Press Enter here when you are done: Chrome will close... ")
     if a.kind != "application_form":
         print(f"  page is '{a.kind}', not an application form: nothing filled")
         log_event(log, "form_not_a_form", host=host, kind=a.kind)
         return None
-    if job["id"] is not None and ctx.conn is not None:
-        if results:
-            repo.save_form_fields(ctx.conn, job["id"], ctx.run_id, host, results)
-        new, keys = _queue(ctx.conn, job["id"], host, a, results)
-        closed = repo.reconcile_questions(ctx.conn, job["id"], keys)
-        if new or closed or keys:
-            print(f"  questions for you: {len(keys)} open ({new} new, {closed} now resolved)")
+    _record_form(ctx, job, host, p)
     return result_counts(results) if results else {
         "filled": 0, "check": 0, "failed": 0, "need": 0, "blank": 0}  # fmt: skip
 

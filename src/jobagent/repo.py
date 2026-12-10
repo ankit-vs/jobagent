@@ -539,3 +539,77 @@ def close_question(conn: sqlite3.Connection, qid: int, state: str) -> None:
             "UPDATE pending_questions SET state=?, answered_at=? WHERE id=?",
             (state, utcnow_iso(), qid),
         )
+
+
+# -- v0.9.0: application attempts ---------------------------------------------------------------
+
+
+def start_attempt(
+    conn: sqlite3.Connection, job_id: int, run_id: str | None, host: str, url: str
+) -> int:
+    """Open an attempt row (ended_at stays NULL until finish_attempt)."""
+    with tx(conn):
+        cur = conn.execute(
+            "INSERT INTO attempts(job_id, run_id, host, url, started_at) VALUES (?,?,?,?,?)",
+            (job_id, run_id, host, url.split("?")[0].split("#")[0][:300], utcnow_iso()),
+        )
+    return int(cur.lastrowid or 0)
+
+
+def finish_attempt(
+    conn: sqlite3.Connection, attempt_id: int, outcome: str, reason: str,
+    detail: dict | None = None, evidence_path: str | None = None,
+) -> None:  # fmt: skip
+    with tx(conn):
+        conn.execute(
+            "UPDATE attempts SET ended_at=?, outcome=?, reason=?, detail=?, evidence_path=? "
+            "WHERE id=?",
+            (utcnow_iso(), outcome, reason[:500], json.dumps(detail or {}, default=str)[:4000],
+             evidence_path, attempt_id),
+        )  # fmt: skip
+
+
+def close_stale_attempts(conn: sqlite3.Connection) -> int:
+    """Attempts left open by a run that crashed or was killed: close them as 'abandoned'.
+
+    Only one run can hold the lock at a time, so any open attempt at the start of a run is stale."""
+    with tx(conn):
+        cur = conn.execute(
+            "UPDATE attempts SET ended_at=?, outcome='abandoned', "
+            "reason='the run ended without finishing this attempt (crash, kill, power loss)' "
+            "WHERE ended_at IS NULL",
+            (utcnow_iso(),),
+        )
+    return int(cur.rowcount)
+
+
+def list_attempts(
+    conn: sqlite3.Connection, limit: int = 30, linkedin_job_id: str | None = None
+) -> list[sqlite3.Row]:
+    sql = (
+        "SELECT a.*, j.linkedin_job_id, j.title, j.company, j.state AS job_state FROM attempts a "
+        "JOIN jobs j ON j.id = a.job_id "
+    )
+    args: list = []
+    if linkedin_job_id:
+        sql += "WHERE j.linkedin_job_id = ? "
+        args.append(linkedin_job_id)
+    sql += "ORDER BY a.id DESC LIMIT ?"
+    args.append(limit)
+    return conn.execute(sql, args).fetchall()
+
+
+def note_job(conn: sqlite3.Connection, job_id: int, reason: str, run_id: str | None = None) -> None:
+    """Change only a job's state_reason (state unchanged) and log it as an event."""
+    now = utcnow_iso()
+    with tx(conn):
+        row = conn.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+        if row is None:
+            return
+        conn.execute("UPDATE jobs SET state_reason=?, updated_at=? WHERE id=?",
+                     (reason[:300], now, job_id))  # fmt: skip
+        conn.execute(
+            "INSERT INTO events(job_id, run_id, from_state, to_state, reason, ts) "
+            "VALUES (?,?,?,?,?,?)",
+            (job_id, run_id, row["state"], row["state"], reason[:300], now),
+        )

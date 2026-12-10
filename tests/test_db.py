@@ -4,7 +4,7 @@ from jobagent import db
 def test_migrate_creates_schema_and_is_rerunnable(home):
     conn = db.connect(home.db_file)
     assert db.schema_version(conn) == 0
-    assert db.migrate(conn) == [1, 2, 3, 4, 5, 6]
+    assert db.migrate(conn) == [1, 2, 3, 4, 5, 6, 7]
     assert db.migrate(conn) == []  # second run applies nothing
     assert db.schema_version(conn) == db.LATEST_VERSION
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -32,13 +32,13 @@ def test_wal_and_integrity(conn):
 def test_failed_migration_rolls_back(home, monkeypatch):
     conn = db.connect(home.db_file)
     db.migrate(conn)
-    bad = (7, "bad", "CREATE TABLE ok_table(x); CREATE TABLE ok_table(x);")  # second fails
+    bad = (8, "bad", "CREATE TABLE ok_table(x); CREATE TABLE ok_table(x);")  # second fails
     monkeypatch.setattr(db, "MIGRATIONS", [*db.MIGRATIONS, bad])
     try:
         db.migrate(conn)
     except Exception:
         pass
-    assert db.schema_version(conn) == 6
+    assert db.schema_version(conn) == 7
     names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert "ok_table" not in names
     assert not conn.in_transaction
@@ -52,7 +52,7 @@ def test_upgrade_from_v1_keeps_rows_and_adds_columns(home, monkeypatch):
     assert db.migrate(conn) == [1]
     db.add_job(conn, "old-job", title="Kept", company="Acme")
     monkeypatch.undo()
-    assert db.migrate(conn) == [2, 3, 4, 5, 6]
+    assert db.migrate(conn) == [2, 3, 4, 5, 6, 7]
     row = conn.execute("SELECT title, company, in_saved, raw_text FROM jobs").fetchone()
     assert (row["title"], row["company"], row["in_saved"], row["raw_text"]) == (
         "Kept",

@@ -28,14 +28,14 @@ echo "== M3 verification (real home: $REAL_HOME) =="
 
 # 1. version
 VER_OUT="$(agent --version 2>&1)"; FILE_VER="$(cat VERSION 2>/dev/null || true)"
-if [ "$VER_OUT" = "jobagent $FILE_VER" ] && [[ "$FILE_VER" == 0.[45678].* ]]; then ok "agent CLI is M3 ($VER_OUT)"; else bad "agent CLI version" "got '$VER_OUT', VERSION file '$FILE_VER' (expected 0.4.x to 0.8.x; run: pip install -e .)"; fi
+if [ "$VER_OUT" = "jobagent $FILE_VER" ] && [[ "$FILE_VER" == 0.[456789].* ]]; then ok "agent CLI is M3 ($VER_OUT)"; else bad "agent CLI version" "got '$VER_OUT', VERSION file '$FILE_VER' (expected 0.4.x to 0.9.x; run: pip install -e .)"; fi
 
-# 2. migration to schema v6 on the real database, re-runnable
+# 2. migration to schema v7 on the real database, re-runnable
 OUT="$(JOBAGENT_HOME="$REAL_HOME" agent init 2>&1)"; RC=$?
 AGAIN="$(JOBAGENT_HOME="$REAL_HOME" agent init 2>&1)"
 V="$(JOBAGENT_HOME="$REAL_HOME" agent status --json 2>/dev/null | jq_ schema_version)"
-if [ $RC -eq 0 ] && [ "$V" = "6" ] && grep -q "already up to date" <<<"$AGAIN"; then
-  ok "database at schema v6, init re-runnable"
+if [ $RC -eq 0 ] && [ "$V" = "7" ] && grep -q "already up to date" <<<"$AGAIN"; then
+  ok "database at schema v7 (attempts table), init re-runnable"
 else
   bad "migration" "rc=$RC schema=$V :: $OUT"
 fi
@@ -48,7 +48,7 @@ if [ $RC -eq 0 ]; then ok "agent doctor"; else bad "agent doctor" "$OUT"; fi
 if "$PY" -c 'import pytest' 2>/dev/null; then
   OUT="$("$PY" -m pytest 2>&1)"; RC=$?
   if [ $RC -eq 0 ]; then ok "unit tests ($(tail -1 <<<"$OUT"))"; else bad "unit tests" "$(tail -20 <<<"$OUT")"; fi
-  OUT="$(JOBAGENT_BROWSER_TESTS=1 "$PY" -m pytest tests/test_m3_browser.py tests/test_scanner_browser.py 2>&1)"; RC=$?
+  OUT="$(JOBAGENT_BROWSER_TESTS=1 "$PY" -m pytest tests/test_m3_browser.py tests/test_m3_apply_browser.py tests/test_scanner_browser.py 2>&1)"; RC=$?
   if [ $RC -eq 0 ] && ! grep -q "skipped" <<<"$(tail -1 <<<"$OUT")"; then ok "synthetic-page browser tests ($(tail -1 <<<"$OUT"))"; else bad "synthetic browser tests (all must run, none skipped)" "$(tail -20 <<<"$OUT")"; fi
 else
   bad "pytest is not installed" "run: pip install -e '.[dev]'"
@@ -152,6 +152,20 @@ PH="$(agent profile --help 2>&1)"
 if grep -q "projects" <<<"$PH" && grep -q "resume-text" <<<"$PH" && grep -q "questions" <<<"$PH"; then ok "agent profile has projects, resume-text and questions"; else bad "profile projects/resume-text/questions missing" "$PH"; fi
 OUT="$(agent profile projects list 2>&1)"; RC=$?
 if [ $RC -eq 0 ]; then ok "agent profile projects list runs"; else bad "profile projects list" "$OUT"; fi
+OUT="$(agent profile skip-questions list 2>&1)"; RC=$?
+OUT2="$(agent profile skip-questions remove no.such.question 2>&1)"; RC2=$?
+if [ $RC -eq 0 ] && grep -q "question text" <<<"$OUT" && grep -q "built-in" <<<"$OUT" && [ $RC2 -ne 0 ]; then ok "skip-questions: headed list; an unknown name is rejected"; else bad "skip-questions list/remove" "$RC $RC2 :: $OUT :: $OUT2"; fi
+OUT="$(agent answers show 2>&1)"
+if grep -q "question" <<<"$OUT" && grep -q "answer (start)" <<<"$OUT" && grep -q "referral.source" <<<"$OUT"; then ok "answers show is a headed table"; else bad "answers show has no table headers" "$OUT"; fi
+OUT="$(agent answers show --full 2>&1)"
+if grep -q "referral.source" <<<"$OUT" && grep -q "last confirmed" <<<"$OUT"; then ok "answers show --full prints one readable card per answer"; else bad "answers show --full" "$OUT"; fi
+AH="$(agent --help 2>&1)"
+if grep -q "apply" <<<"$AH" && grep -q "applications" <<<"$AH" && grep -q "linkedin-confirm" <<<"$AH"; then ok "agent apply / applications / linkedin-confirm exist"; else bad "apply commands missing" "$AH"; fi
+OUT="$(agent applications 2>&1)"; RC=$?
+if [ $RC -eq 0 ] && grep -q "none yet" <<<"$OUT"; then ok "agent applications on a fresh home: none yet"; else bad "agent applications" "rc=$RC :: $OUT"; fi
+OUT="$(agent apply 2>&1)"; RC=$?
+OUT2="$(agent apply --job-id 424242 2>&1)"; RC2=$?
+if [ $RC -ne 0 ] && [ $RC2 -ne 0 ] && grep -q "Nothing was run" <<<"$OUT2"; then ok "agent apply refuses to start without a job, and for an unknown job id"; else bad "agent apply must refuse" "$RC $RC2 :: $OUT :: $OUT2"; fi
 rm -rf "$SCR"
 export JOBAGENT_HOME="$REAL_HOME"
 
@@ -175,6 +189,8 @@ if [ $LIVE -eq 1 ]; then
   OUT="$(agent form fill --ats greenhouse --limit 5 --slow 2>&1)"; RC=$?
   Q2="$(agent review --questions 2>&1 | grep -m1 -E '^QUESTIONS')"
   if [ $RC -eq 0 ] && [ "$Q1" = "$Q2" ]; then ok "re-run: question queue unchanged ($Q2)"; else bad "re-run changed the question queue or failed" "rc=$RC before='$Q1' after='$Q2' :: $(echo "$OUT" | tail -12)"; fi
+  OUT="$(agent applications 2>&1)"; RC=$?
+  if [ $RC -eq 0 ]; then ok "agent applications runs on your real database"; else bad "agent applications" "$OUT"; fi
 fi
 
 echo

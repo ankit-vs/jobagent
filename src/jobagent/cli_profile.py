@@ -19,7 +19,7 @@ from .cli_runtime import EXIT_ERROR, EXIT_OK
 from .config import ConfigError, load_config
 from .engine.intents import INTENTS, is_known
 from .engine.locations import canonical_country
-from .engine.render import banner, rule, section
+from .engine.render import banner, card, clip, rule, section, table
 from .engine.rules import canonical_skill
 from .paths import Paths, get_paths
 from .profile.models import (
@@ -422,6 +422,60 @@ def _load(paths: Paths) -> Profile | None:
         raise SystemExit(EXIT_ERROR) from e
 
 
+def _skip_questions_cmd(paths: Paths, args: argparse.Namespace) -> int:
+    """Questions that are never sent to the LLM: built-in list + yours (engine/skiplist.py)."""
+    from .engine import matching, skiplist
+
+    file = paths.skip_questions_file
+    add, disable = skiplist.load_user(file)
+    names = list(args.names or [])
+    act = names[0] if names else "list"
+    text = " ".join(names[1:]).strip()
+    norm_add = {matching.normalize(x): x for x in add}
+    norm_off = {matching.normalize(x): x for x in disable}
+    builtin = {matching.normalize(x): x for x in skiplist.BUILTIN}
+    if act == "list":
+        rows = [[b, "built-in", "OFF" if matching.normalize(b) in norm_off else "on"]
+                for b in skiplist.BUILTIN]  # fmt: skip
+        rows += [[a, "yours", "on"] for a in sorted(add)]
+        print(table(["question text", "from", "status"], rows, left=True))
+        print(rule())
+        print(
+            "Optional questions that closely match are skipped for the AI silently (>= "
+            f"{skiplist.SKIP_AUTO:.2f}); weaker matches and every required question ask you."
+        )
+        return EXIT_OK
+    if act not in ("add", "remove") or not text:
+        print("ERROR: use: agent profile skip-questions list | add TEXT | remove TEXT",
+              file=sys.stderr)  # fmt: skip
+        return EXIT_ERROR
+    key = matching.normalize(text)
+    if act == "add":
+        if key in norm_off:  # switching a built-in back on
+            disable = [d for d in disable if matching.normalize(d) != key]
+            print(f"switched the built-in '{builtin.get(key, text)}' back on")
+        elif key in builtin or key in norm_add:
+            print(f"'{text}' is already in the list. Nothing was changed.")
+            return EXIT_OK
+        else:
+            add.append(text)
+            print(f"added '{text}': such questions are not sent to the AI")
+    else:
+        if key in norm_add:
+            add = [a for a in add if matching.normalize(a) != key]
+            print(f"removed '{norm_add[key]}'")
+        elif key in builtin and key not in norm_off:
+            disable.append(builtin[key])
+            print(f"switched the built-in '{builtin[key]}' off (the AI may draft such questions)")
+        else:
+            near = ", ".join(sorted(norm_add.values())[:5]) or "none added by you"
+            print(f"ERROR: '{text}' is not in the list (yours: {near}). Nothing was changed.",
+                  file=sys.stderr)  # fmt: skip
+            return EXIT_ERROR
+    skiplist.save_user(file, add, disable)
+    return EXIT_OK
+
+
 def _simple_action(paths: Paths, act: str, args: argparse.Namespace) -> int | None:
     """Sub-commands that are not the guided wizard; None means "run the wizard"."""
     if act == "show":
@@ -434,6 +488,8 @@ def _simple_action(paths: Paths, act: str, args: argparse.Namespace) -> int | No
         return _resumes_cmd(paths, args)
     if act in ("employment", "education"):
         return _history_cmd(paths, act, args)
+    if act == "skip-questions":
+        return _skip_questions_cmd(paths, args)
     if act in ("projects", "resume-text", "questions"):
         from . import cli_ai  # late import: it pulls in the LLM client
 
@@ -623,10 +679,23 @@ def _resumes_cmd(paths: Paths, args: argparse.Namespace) -> int:
     sub = names[0] if names else "list"
     rs = list(raw["resumes"])
     if sub == "list":
-        for r in rs:
-            ok = "ok" if Path(r["path"]).expanduser().is_file() else "FILE MISSING"
-            print(f"  {r['name']}{' (default)' if r['default'] else ''}: {r['path']} [{ok}] "
-                  f"keywords: {', '.join(r['keywords']) or '-'}")  # fmt: skip
+        if rs:
+            print(
+                table(
+                    ["name", "default", "file", "keywords", "path"],
+                    [
+                        [
+                            r["name"],
+                            "yes" if r["default"] else "",
+                            "ok" if Path(r["path"]).expanduser().is_file() else "MISSING",
+                            ", ".join(r["keywords"]) or "-",
+                            r["path"],
+                        ]
+                        for r in rs
+                    ],
+                    left=True,
+                )
+            )
         if not rs:
             print(
                 "  (no resumes) add one: agent profile resumes add NAME /path/file.pdf --keywords a,b"
@@ -668,8 +737,30 @@ def _history_cmd(paths: Paths, kind: str, args: argparse.Namespace) -> int:
     p = _load(paths) or Profile()
     items = p.employment if kind == "employment" else p.education
     if not sys.stdin.isatty() and not args.force_input:
-        for it in items:
-            print(f"  {it.model_dump(exclude_defaults=True)}")
+        if not items:
+            print(f"  (no {kind} saved yet)")
+        elif kind == "employment":
+            print(
+                table(
+                    ["company", "title", "start", "end"],
+                    [
+                        [x.company, x.title, x.start, x.end or "present"]  # type: ignore[union-attr]
+                        for x in items
+                    ],
+                    left=True,
+                )
+            )
+        else:
+            print(
+                table(
+                    ["school", "degree", "field", "end year"],
+                    [
+                        [x.school, x.degree, x.field, str(x.end_year or "")]  # type: ignore[union-attr]
+                        for x in items
+                    ],
+                    left=True,
+                )
+            )
         return EXIT_OK
     try:
         if kind == "employment":
@@ -697,6 +788,21 @@ def _history_cmd(paths: Paths, kind: str, args: argparse.Namespace) -> int:
 # -- answers ------------------------------------------------------------------------------------
 
 
+def _yesno(v: Any) -> str:
+    return "yes" if v else "no"
+
+
+def _answer_card(key: str, entry: dict[str, Any]) -> str:
+    """One saved answer as a readable block: facts first, then the answer text wrapped."""
+    fields = [
+        ("question", str(entry.get("label") or "(no question stored)")),
+        ("verified", _yesno(entry.get("verified"))),
+        ("source", str(entry.get("source") or "-")),
+        ("last confirmed", str(entry.get("last_confirmed") or "-")),
+    ]
+    return card(key, fields, str(entry.get("value", "")))
+
+
 def cmd_answers(args: argparse.Namespace) -> int:
     paths = get_paths()
     try:
@@ -707,8 +813,13 @@ def cmd_answers(args: argparse.Namespace) -> int:
     act = args.action
     if act == "show":
         if args.intents:
-            for k, it in sorted(INTENTS.items()):
-                print(f"  {k:<30} [{it.sensitivity}] {it.doc}")
+            print(
+                table(
+                    ["intent", "sensitivity", "meaning"],
+                    [[k, it.sensitivity, it.doc] for k, it in sorted(INTENTS.items())],
+                    left=True,
+                )
+            )
             return EXIT_OK
         if args.key:  # agent answers show KEY: the whole saved answer
             entry = bank.get(args.key)
@@ -716,21 +827,35 @@ def cmd_answers(args: argparse.Namespace) -> int:
                 print(f"ERROR: '{args.key}' is not saved. See: agent answers show",
                       file=sys.stderr)  # fmt: skip
                 return EXIT_ERROR
-            print(f"{args.key}  verified={entry.get('verified')} source={entry.get('source')} "
-                  f"confirmed={entry.get('last_confirmed')}")  # fmt: skip
-            print(f"question: {entry.get('label', '(none stored)')}")
-            print("answer:\n" + str(entry.get("value", "")))
+            print(_answer_card(args.key, entry))
             return EXIT_OK
         print(banner("SAVED ANSWERS", "reused on forms; full text: agent answers show KEY"))
         if not bank.entries:
             print("ANSWERS: none saved yet (they are added by: agent review --answer ID)")
-        for k, entry in sorted(bank.entries.items()):
-            what = entry.get("label") or k
-            print(f"  {k:<28} verified={entry.get('verified')} source={entry.get('source')} "
-                  f"confirmed={entry.get('last_confirmed')}  ({what[:50]})")  # fmt: skip
-            if args.full:
-                for ln in str(entry.get("value", "")).splitlines() or [""]:
-                    print(f"      | {ln}")
+            return EXIT_OK
+        if args.full:
+            for k, entry in sorted(bank.entries.items()):
+                print()
+                print(_answer_card(k, entry))
+            print(rule())
+            print(f"{len(bank.entries)} saved answer(s)")
+            return EXIT_OK
+        rows = [
+            [k, clip(str(e.get("label") or "(no question stored)"), 44),
+             clip(" ".join(str(e.get("value", "")).split()), 30), _yesno(e.get("verified")),
+             str(e.get("source") or "-"), str(e.get("last_confirmed") or "-")]
+            for k, e in sorted(bank.entries.items())
+        ]  # fmt: skip
+        print(
+            table(
+                ["key", "question", "answer (start)", "verified", "source", "confirmed"],
+                rows,
+                left=True,
+            )
+        )
+        print(rule())
+        print(f"{len(rows)} saved answer(s).  Whole answers: agent answers show --full "
+              "(or show KEY)")  # fmt: skip
         return EXIT_OK
     if not args.key and not (act == "set" and args.question):
         print(
@@ -782,11 +907,11 @@ def add_parsers(sub: Any) -> None:
     pr = sub.add_parser("profile", help="guided personal profile (typed locally, never in chat)")
     pr.add_argument("action", nargs="?", default="edit",
                     choices=["edit", "show", "check", "authorized", "resumes", "employment", "education",
-                             "projects", "resume-text", "questions"])  # fmt: skip
+                             "projects", "resume-text", "questions", "skip-questions"])  # fmt: skip
     pr.add_argument(
         "names",
         nargs="*",
-        help="resumes: list | add NAME PATH | remove NAME;  authorized: list | set A, B | add A | remove A | none;  projects: list | add | remove NAME;  resume-text: import PATH | show | remove",
+        help="resumes: list | add NAME PATH | remove NAME;  authorized: list | set A, B | add A | remove A | none;  projects: list | add | remove NAME;  skip-questions: list | add TEXT | remove TEXT;  resume-text: import PATH | show | remove",
     )
     pr.add_argument("--count", type=int, default=12, help="questions: how many to suggest")
     pr.add_argument("--section", choices=[*SECTIONS, "all"], default="all")

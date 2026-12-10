@@ -29,7 +29,7 @@ from .cli_runtime import (
 from .config import (
     Config,
 )
-from .engine.render import banner, rule, section
+from .engine.render import banner, rule, section, table
 from .paths import get_paths
 from .runctx import RunContext
 
@@ -152,12 +152,10 @@ def cmd_jobs(args: argparse.Namespace) -> int:
                 print(f"  {k}: {v}")
             print()
             print(section("BY STATE", len(states)))
-            for k, v in states.items():
-                print(f"  {k:<22} {v:>5}")
+            print(table(["state", "jobs"], [[k, str(v)] for k, v in states.items()]))
             print()
             print(section("BY APPLICATION SYSTEM (ATS)", len(out["ats"])))
-            for k, v in dict(out["ats"]).items():
-                print(f"  {k:<22} {v:>5}")
+            print(table(["ats", "jobs"], [[k, str(v)] for k, v in dict(out["ats"]).items()]))
             print(rule())
             return EXIT_OK
         rows = repo.list_jobs(conn, args.state, args.limit, args.saved_only)

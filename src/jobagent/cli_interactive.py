@@ -10,7 +10,7 @@ import sys
 from typing import Any
 
 from . import prompts
-from .browser.form_values import read_values
+from .browser.form_values import changed_dropdowns, dropdown_fingerprint, read_values
 from .engine.learn import Item, already_known, askable, learn_candidates
 from .engine.options import match_text, norm
 from .engine.ufe import Analysis, FieldResult
@@ -102,11 +102,39 @@ def _save_pay(item: Item, value: str) -> bool:
     return True
 
 
+_PROFILE_TEXT = {"contact.preferred_first_name": ("preferred first name", "preferred_first_name")}
+
+
+def _save_profile_text(item: Item, value: str) -> bool:
+    """Store a simple typed profile value (preferred first name) so every later form gets it."""
+    from .paths import get_paths
+    from .profile.models import Profile
+    from .profile.store import load_profile, save_profile
+
+    what, attr = _PROFILE_TEXT[item.intent or ""]
+    value = value.strip()
+    if not value or len(value) > 60:
+        print(f"      not saved: {what} must be 1-60 characters")
+        return False
+    paths = get_paths()
+    profile = load_profile(paths) or Profile()
+    setattr(profile.identity, attr, value)
+    try:
+        save_profile(paths, profile)
+    except (ValueError, ProfileError) as e:
+        print(f"      not saved: {e}")
+        return False
+    print(f"      saved to your profile as your {what}: filled on every later form")
+    return True
+
+
 def _remember(bank: AnswerBank, item: Item, value: str, source: str = "terminal") -> bool:
     """Save to the answer bank when allowed; returns True if saved."""
     if item.bank_key is None:
         if item.intent in _PAY_INTENTS:
             return _save_pay(item, value)
+        if item.intent in _PROFILE_TEXT:
+            return _save_profile_text(item, value)
         print("      (this belongs in your profile: used for this form only; "
               "save it with: agent profile)")  # fmt: skip
         return False
@@ -199,6 +227,9 @@ def ask_in_terminal(
         if item.bank_key is None:
             if item.intent in _PAY_INTENTS and _yes("      save this to your profile pay?", True):
                 _remember(bank, item, value)
+            elif item.intent in _PROFILE_TEXT:
+                if _yes("      save this to your profile (used on every later form)?", True):
+                    _remember(bank, item, value)
             elif item.intent not in _PAY_INTENTS:
                 _remember(bank, item, value)  # prints the "profile" hint
         elif _yes("      remember for similar questions?", item.save_default):
@@ -208,36 +239,28 @@ def ask_in_terminal(
     return typed
 
 
-def _unfilled(fresh: list[Any], results: list[FieldResult]) -> list[Any]:
-    """Only fields the agent did NOT fill are read (fewer touches on the live form)."""
-    done = {norm(r.label) for r in results if r.status in {"verified", "unverified", "mismatch"}}
-    return [f for f in fresh if f.type != "file" and norm(f.label) not in done]
+def _readable(fresh: list[Any]) -> list[Any]:
+    """EVERY field is read (v0.9.0, D-40 amended): the ones the agent filled, the ones you typed
+    and the empty ones alike. File uploads and checkbox groups have no readable text value."""
+    return [f for f in fresh if f.type not in {"file", "checkbox", "checkbox-group"}]
 
 
-def _edited_answers(fresh: list[Any], results: list[FieldResult], bank: AnswerBank) -> list[Any]:
-    """Free-text fields the agent filled from a saved answer: you may have edited them since.
-
-    Only text boxes are re-read (dropdowns are left alone)."""
-    keys = {
-        norm(r.label): r.source.removeprefix("answer_bank:")
-        for r in results
-        if r.source.startswith("answer_bank:q:") and r.status in {"verified", "unverified"}
-    }
-    return [
-        f
-        for f in fresh
-        if f.is_text and norm(f.label) in keys and keys[norm(f.label)] in bank.entries
-    ]
+def _agent_filled(results: list[FieldResult]) -> set[str]:
+    return {norm(r.label) for r in results if r.status in {"verified", "unverified", "mismatch"}}
 
 
 def _offer_updates(
     fresh: list[Any], values: dict[int, str], results: list[FieldResult], bank: AnswerBank
 ) -> int:
-    keys = {norm(r.label): r.source.removeprefix("answer_bank:") for r in results}
+    keys = {
+        norm(r.label): r.source.removeprefix("answer_bank:")
+        for r in results
+        if r.source.startswith("answer_bank:") and r.status in {"verified", "unverified"}
+    }
     done = 0
     for f in fresh:
         key = keys.get(norm(f.label), "")
-        entry = bank.get(key) if key.startswith("q:") else None
+        entry = bank.get(key) if key and not key.startswith(("profile:", "skill")) else None
         new = values.get(f.ord, "")
         if entry is None or not new or already_known(str(entry.get("value", "")), new):
             continue
@@ -274,7 +297,21 @@ def learn_from_browser(
     except Exception as e:  # noqa: BLE001 - the page may have navigated away
         print(f"  Could not read the form again ({type(e).__name__}): nothing learned.")
         return 0
-    values = read_values(target, _unfilled(fresh, results) + _edited_answers(fresh, results, bank))
+    readable = _readable(fresh)
+    before = dropdown_fingerprint(target)
+    values = read_values(target, readable)
+    for name, was, now in changed_dropdowns(before, dropdown_fingerprint(target)):
+        print(
+            f"  WARNING: reading changed the dropdown '{name[:50]}' ({was or '(empty)'} -> "
+            f"{now or '(empty)'}). Please check it in Chrome and tell me which form this was."
+        )
+    mine = _agent_filled(results)
+    typed_by_you = sum(1 for f in readable if values.get(f.ord) and norm(f.label) not in mine)
+    print(
+        f"  read {len(readable)} field(s): {sum(1 for f in readable if norm(f.label) in mine)} "
+        f"filled by the agent, {typed_by_you} typed by you, "
+        f"{sum(1 for f in readable if not values.get(f.ord))} empty."
+    )
     updated = _offer_updates(fresh, values, results, bank)
     found = learn_candidates(fresh, values, results)
     if not found and updated:
@@ -294,6 +331,10 @@ def learn_from_browser(
         print(f"      {prompts.describe(value)}")
         if item.bank_key is None:
             if item.intent in _PAY_INTENTS and _yes("      save this to your profile pay?", True):
+                saved += int(_remember(bank, item, value))
+            elif item.intent in _PROFILE_TEXT and _yes(
+                "      save this to your profile (used on every later form)?", True
+            ):
                 saved += int(_remember(bank, item, value))
             else:
                 print("      (profile item: save it with agent profile, not here)")

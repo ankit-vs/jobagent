@@ -174,6 +174,26 @@ MIGRATIONS: list[tuple[int, str, str]] = [
         CREATE INDEX IF NOT EXISTS idx_pending_state ON pending_questions(state);
         """,
     ),
+    (
+        7,
+        "attempts",
+        """
+        CREATE TABLE IF NOT EXISTS attempts (
+            id            INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id        INTEGER NOT NULL REFERENCES jobs(id),
+            run_id        TEXT,
+            host          TEXT,
+            url           TEXT,
+            started_at    TEXT NOT NULL,
+            ended_at      TEXT,
+            outcome       TEXT,
+            reason        TEXT,
+            detail        TEXT NOT NULL DEFAULT '{}',
+            evidence_path TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_attempts_job ON attempts(job_id);
+        """,
+    ),
 ]
 
 LATEST_VERSION = MIGRATIONS[-1][0]

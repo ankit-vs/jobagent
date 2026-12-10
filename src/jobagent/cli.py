@@ -121,6 +121,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     _add_profile(sub)
     _add_form(sub)
+    from .cli_apply import add_parsers as _add_apply
+
+    _add_apply(sub)
 
     sub.add_parser("stop", help="create the STOP kill-switch file").set_defaults(fn=cmd_stop)
     sub.add_parser("clear-stop", help="remove the STOP file").set_defaults(fn=cmd_clear_stop)

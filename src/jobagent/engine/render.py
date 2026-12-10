@@ -45,12 +45,33 @@ def clip(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def table(headers: list[str], rows: list[list[str]]) -> str:
+def table(headers: list[str], rows: list[list[str]], *, left: bool = False) -> str:
+    """Headed, aligned table. Numbers read best right-aligned (default, first column left);
+    `left=True` left-aligns every column (use for text)."""
     cols = list(zip(*([headers] + rows), strict=False))
     w = [max(len(str(c)) for c in col) for col in cols]
 
     def line(r: list[str]) -> str:
-        cells = (str(c).ljust(w[i]) if i == 0 else str(c).rjust(w[i]) for i, c in enumerate(r))
-        return "  ".join(cells)
+        cells = (
+            str(c).ljust(w[i]) if (left or i == 0) else str(c).rjust(w[i]) for i, c in enumerate(r)
+        )
+        return "  ".join(cells).rstrip()
 
     return "\n".join([line(headers), "  ".join("─" * x for x in w), *[line(r) for r in rows]])
+
+
+def card(title: str, fields: list[tuple[str, str]], body: str = "", *, width: int = WIDTH) -> str:
+    """One record as a block: title rule, aligned `label  value` lines, then the wrapped body."""
+    import textwrap
+
+    pad = max((len(k) for k, _ in fields), default=0)
+    out = [section(title)]
+    for k, v in fields:
+        out.append(f"  {k.ljust(pad)}  {v}")
+    if body:
+        out.append("")
+        for para in str(body).split("\n"):
+            out.extend(
+                textwrap.wrap(para, width - 4, initial_indent="  ", subsequent_indent="  ") or [""]
+            )
+    return "\n".join(out)

@@ -7,10 +7,11 @@ only in `~/.job-agent/profile.yaml` and `answers.yaml` (never in code, docs, pac
 
 ```
 cli.py (parser + main only)                                        entry point
-cli_admin.py  cli_linkedin.py  cli_m2.py  cli_form.py  cli_profile.py  cli_setup.py   commands: parse args, print
+cli_admin.py  cli_linkedin.py  cli_m2.py  cli_form.py  cli_apply.py  cli_profile.py  cli_setup.py   commands: parse args, print
 cli_runtime.py (exit codes, guarded run, limits)  cli_common.py  prompts.py  engine/render.py   shared CLI helpers
 engine/   rules -> values (resolver) -> plan -> executor -> ufe  form engine (pure logic + one executor)
           analyzer, scoring, skills, locations, similar, options, fields, intents
+          matching (THE text/phrase/question matcher), submission (did it go through?), skiplist
 ats/      adapters (Greenhouse...): where a form is, how to open it, whether filling is allowed
 browser/  everything that touches a live page (LinkedIn reader, form extractor, pacing, session)
 profile/  pydantic models + stores for profile.yaml / answers.yaml
@@ -27,7 +28,7 @@ extract (browser) -> `rules.match_field` (field -> intent + confidence) -> `valu
 (intent -> value from profile / answer bank / skills / similar saved question, or ASK) ->
 `plan` (`form-plan/1`, validated) -> `executor` (types, reads back) -> `ufe` report.
 Never-auto classes (legal, consent, signature, background) are refused at the resolver AND the
-executor. Nothing is ever submitted in M3.
+executor. The agent never clicks Submit (auto-submit is planned for v0.10.0, per ATS, behind gates).
 
 ## Recipes
 
@@ -56,6 +57,33 @@ from it. Keep `fill_allowed=False` until the user has verified dry runs on real 
 reading live values is `browser/form_values.py` (the only place that reads typed values, on request
 only). Answers typed for one form travel as `session` into `Resolver` (source `typed:terminal`), the
 executor's `only_ords` limits the second pass to the answered controls.
+
+**Matching and searching text (D-44): always `engine/matching.py`.** Do not write a new regex or
+`in` test for "does this wording match?". Register a named phrase set (`matching.register(name,
+phrases, threshold=...)`) and call `.search(text)` / `.best(text)`: exact wording first, then a fuzzy
+window scan above the set's threshold, always returning WHICH phrase matched, how and where. For
+question-to-question similarity use `matching.best_question_match(label, known, auto=, suggest=)`
+and `matching.classify` (auto / suggest / none), backed by `engine/similar.py`. Users extend a set
+without code (`skip_questions.yaml`); a code change adds one phrase to one list. Current sets:
+`submission.confirm`, `submission.error` (engine/submission.py), the LLM skip list (engine/skiplist.py).
+
+**Submission verification (D-43)**: `engine/submission.py` turns a page snapshot (url, title, text,
+count of visible form controls) into a verdict `confirmed | failed | pending | unclear` with evidence;
+`watch()` polls the open pages, returns on confirmation, Enter, closed Chrome or timeout, and keeps the
+last readable verdict. `cli_apply.decide_outcome` is the pure table from (watch result, open
+questions, your answer) to (outcome, job state, reason); `finish_job` writes the job state, an event
+and the `attempts` row. To teach it a new confirmation wording add the phrase to `CONFIRM_PHRASES`.
+Never mark a job SUBMITTED/VERIFIED without the page's own evidence or your explicit "yes"
+(then SUBMITTED_UNVERIFIED, which never triggers a LinkedIn update).
+
+**`--learn` reads EVERY field (D-40 amended)**: text boxes directly; dropdowns read without clicking.
+A before/after fingerprint of all dropdowns (`browser/form_values.dropdown_fingerprint`) reports any
+dropdown whose value changed while reading. Saved answers whose text you changed are offered for
+replacement (any answer-bank source, not only `q:` keys).
+
+**Listings and tables**: any command that prints rows uses `engine/render.table(headers, rows,
+left=True)` (never hand-padded f-strings without a header row); one record is shown with
+`render.card(...)` (aligned facts, wrapped body).
 
 **Add a CLI command**: write `cmd_x(args) -> int` in the matching `cli_*.py`, register it in that
 module's `add_parsers`, use `cli_common.connect_ready` for database access, `engine.render`

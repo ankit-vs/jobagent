@@ -18,7 +18,7 @@ from .cli_common import connect_ready
 from .cli_runtime import EXIT_ERROR, EXIT_OK, config_for, first_page, guarded, limits
 from .config import Config, ConfigError, load_config
 from .engine.analyzer import Summary, rescore, run_analysis
-from .engine.render import banner, rule, section
+from .engine.render import banner, rule, section, table
 from .engine.skills import load_book
 from .llm import keychain
 from .llm.client import LLMClient, LLMError
@@ -348,11 +348,12 @@ def _questions(conn: Any, paths: Any, args: argparse.Namespace) -> int:
     for host, group in by_host.items():
         print()
         print(section(host, len(group)))
-        for r in group:
-            opts = json.loads(r["options"] or "[]")
-            extra = f"  options: {len(opts)}" if opts else ""
-            print(f"  #{r['id']:<4}{'*' if r['required'] else ' '} {r['label'][:70]}{extra}")
-            print(f"        {r['reason']}")
+        qrows = [
+            [f"#{r['id']}", "yes" if r["required"] else "no", r["label"][:62],
+             str(len(json.loads(r["options"] or "[]")) or "-"), r["reason"][:44]]
+            for r in group
+        ]  # fmt: skip
+        print(table(["id", "required", "question", "options", "why asked"], qrows, left=True))
     print(rule())
     print("Answer: agent review --answer ID    Skip: agent review --dismiss ID")
     return EXIT_OK

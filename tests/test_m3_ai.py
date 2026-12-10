@@ -287,7 +287,7 @@ def test_pay_choice_uses_saved_figure(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_edited_saved_answer_is_offered_for_update(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    from jobagent.cli_interactive import _edited_answers, _offer_updates
+    from jobagent.cli_interactive import _agent_filled, _offer_updates, _readable
     from jobagent.engine.executor import FieldResult
 
     bank = AnswerBank.load(Paths(tmp_path))
@@ -295,7 +295,8 @@ def test_edited_saved_answer_is_offered_for_update(tmp_path, monkeypatch) -> Non
     f = Field(ord=4, type="textarea", label="AI question")
     r = FieldResult("f4", 4, "AI question", "textarea", False, None, "rule", 1.0, "fill",
                     "answer_bank:q:abcdef0123", True, "verified")  # fmt: skip
-    assert _edited_answers([f], [r], bank) == [f]
+    assert _readable([f]) == [f]  # every readable field is read now (v0.9.0)
+    assert _agent_filled([r]) == {"ai question"}
     monkeypatch.setattr("sys.stdin", Tty("\n"))
     assert _offer_updates([f], {4: "New text"}, [r], bank) == 1
     assert bank.get("q:abcdef0123")["value"] == "New text"
