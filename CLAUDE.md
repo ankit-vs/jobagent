@@ -88,8 +88,7 @@ GitHub `ankit-vs/jobagent`, **public**.
 - Commit and push only when the user asks. After the user confirms a version passed, merge the branch
   into `main` and tag it. No update zips.
 - Each version updates `VERSION`, `src/jobagent/__init__.py`, `CHANGELOG.md` (newest first) and
-  `UPDATE_NOTES.md` (what changed; what was and was NOT verified). `MANIFEST.json` belonged to the old
-  zip drops and is no longer updated.
+  `UPDATE_NOTES.md`. The full list of files to update per version is in `docs/RELEASE.md`; follow it.
 - Be explicit about what only a live run can verify (browser modules).
 - Public repo: never commit resumes, profile or answer files, form snapshots, screenshots, logs or real
   contact details. Check the diff before every push.
@@ -97,5 +96,5 @@ GitHub `ankit-vs/jobagent`, **public**.
 ## Stale references
 
 README's status line is out of date, and it mentions `scripts/verify_m0.sh`, which doesn't exist.
-`plan/` docs (status, spec, decisions) live in the claude.ai Project, not in this repo. Decision ids
-(D-11, D-21, Q-17) in comments refer to them.
+Status, spec and the user's preferences live in the claude.ai Project (`plan/`). Technical decision ids
+(D-11, D-21, ...) in comments are explained in `docs/DECISIONS.md`.

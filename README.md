@@ -1,7 +1,6 @@
 # jobagent: LinkedIn Saved Jobs application agent
 
-Local agent (Apple Silicon Mac, Python 3.12, Playwright, SQLite). Status: **M0, M1 and M2 closed** (v0.3.5 user-verified 2026-11-27). **M3 (profile + answer bank + Universal Form Engine v1 + Greenhouse dry-run) is at v0.8.0 (v0.7.0 ran live: verify 26/26; v0.8.0 fixes `--ask`/`--learn` and adds `--ai` LLM drafting, projects and profile question suggestions, awaiting your verification on the Mac).** Nothing is ever submitted yet.
-Manual-review mode is the default. Nothing is ever submitted: the agent reads Saved jobs, filters/scores them, and (opt-in) clicks Apply to learn the employer URL.
+Local agent (Apple Silicon Mac, Python 3.12, Playwright, SQLite). **M0 to M2 closed; M3 in verification** (current version: `VERSION`). The agent reads Saved jobs, filters and scores them, fills employer forms from your verified data and verifies submissions. **You press Submit; the agent never clicks Submit, Next or "Autofill".** Status and history: see `CHANGELOG.md` and `UPDATE_NOTES.md`.
 
 ## Install
 ```bash
@@ -39,13 +38,17 @@ agent doctor
 | `agent prefs show` / `agent prefs set --locations ... [--keep-unknown]` | show / edit preferences; unknown countries are refused unless `--keep-unknown` |
 | `agent skills show|add|remove|core|alias` | edit the skills you claim for scoring and yes/no skill questions (unknown names are rejected, all-or-nothing) |
 | `agent llm status|set|key set|models|test` | provider (Gemini/Mistral), model, API key in the macOS Keychain |
+| `agent apply --job-id ID... \| --url LINK \| --ats greenhouse [--no-linkedin]` | fills the form, leaves Chrome open and watches the page while you submit; confirmation ends the attempt (VERIFIED, evidence saved); then answers LinkedIn's "Did you apply?" Yes (skip with `--no-linkedin`) |
+| `agent add-job LINK...` | add a job from a LinkedIn or employer-form link |
+| `agent applications [--job-id ID] [--json]` | every apply attempt with its outcome and reason |
+| `agent linkedin-confirm` | retry the LinkedIn "Did you apply?" answer for VERIFIED jobs |
 | `agent selftest` | browser-free run used by the verification script |
 
 Exit codes: 0 ok, 1 error/partial, 2 not logged in (`check-session`), 3 blocked (logged out/challenge), 4 stopped, 5 another run active.
 
 **Pacing:** LinkedIn actions are spaced out with random waits (see the `pacing` block in `config.json`; defaults are conservative). Use `--slow` to double them. Runs stop immediately on a throttle response or challenge page, and there is a per-run and a per-day page-load cap.
 
-**Heads-up:** `resolve-apply --click` clicks LinkedIn's real Apply button. LinkedIn may then ask "Did you apply?" and move the job out of Saved. The agent never answers that prompt in M1 (it only dismisses it).
+**Heads-up:** `resolve-apply --click` clicks LinkedIn's real Apply button. LinkedIn may then ask "Did you apply?" and move the job out of Saved. `resolve-apply` only dismisses that prompt; `agent apply` / `agent linkedin-confirm` answer Yes after a verified submission.
 
 ## Analyzer (M2)
 Filters (in `config.json`, defaults match your answers): `filters.locations_allowed` (countries), `filters.work_mode_preference` (remote > hybrid > onsite, a scoring weight), `filters.min_seniority`, `filters.experience_years` (8.2), `company_blacklist`, `filters.title_exclude_keywords`, `min_score_to_apply` (60), `selection` (`filtered` or `all`: with `all` every saved job becomes READY regardless of filters/score; safety gates still apply later).
@@ -59,11 +62,11 @@ Pipeline: extract fields -> rules map each to an *intent* -> resolver supplies a
 Set `JOBAGENT_HOME` to relocate it. Personal data (`profile.yaml`), the DB and logs are never committed or shipped.
 
 ## Dev
-See `docs/ARCHITECTURE.md` (layers, how to add an intent, ATS adapter or command) and `plan/04-engineering-quality.md`.
+See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments) and `docs/RELEASE.md` (what every version must update).
 ```bash
 bash scripts/check.sh      # ruff, format, mypy, complexity gate (20), pytest -> CHECK OK
-bash scripts/verify_m0.sh [--session]
 bash scripts/verify_m1.sh [--live]
+bash scripts/verify_m2.sh [--live]
 bash scripts/verify_m3.sh [--live]
 JOBAGENT_BROWSER_TESTS=1 pytest tests/test_scanner_browser.py tests/test_m3_browser.py   # synthetic-page browser tests
 ```

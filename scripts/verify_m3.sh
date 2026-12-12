@@ -28,7 +28,7 @@ echo "== M3 verification (real home: $REAL_HOME) =="
 
 # 1. version
 VER_OUT="$(agent --version 2>&1)"; FILE_VER="$(cat VERSION 2>/dev/null || true)"
-if [ "$VER_OUT" = "jobagent $FILE_VER" ] && [[ "$FILE_VER" == 0.[4-9].* ]]; then ok "agent CLI is M3 ($VER_OUT)"; else bad "agent CLI version" "got '$VER_OUT', VERSION file '$FILE_VER' (expected 0.4.x to 0.9.x; run: pip install -e .)"; fi
+if [ "$VER_OUT" = "jobagent $FILE_VER" ] && [[ "$FILE_VER" =~ ^0\.([4-9]|[1-9][0-9])\. ]]; then ok "agent CLI is M3 ($VER_OUT)"; else bad "agent CLI version" "got '$VER_OUT', VERSION file '$FILE_VER' (expected 0.4.x or later 0.x; run: pip install -e .)"; fi
 
 # 2. migration to schema v7 on the real database, re-runnable
 OUT="$(JOBAGENT_HOME="$REAL_HOME" agent init 2>&1)"; RC=$?
