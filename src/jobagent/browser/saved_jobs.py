@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -33,9 +34,18 @@ ROWS_JS = r"""
     el.querySelectorAll('a[href]').forEach(a => { const i = idOf(a.getAttribute('href')); if (i) s.add(i); });
     return s;
   };
+  const deep = (q) => {  // querySelectorAll that also looks inside open shadow roots
+    const out = [];
+    const walk = (r) => {
+      r.querySelectorAll(q).forEach(e => out.push(e));
+      r.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walk(e.shadowRoot); });
+    };
+    walk(document);
+    return out;
+  };
   const STOP = new Set(['UL', 'OL', 'MAIN', 'SECTION', 'TABLE', 'TBODY', 'BODY', 'HTML']);
   const out = new Map();
-  document.querySelectorAll('a[href]').forEach(a => {
+  deep('a[href]').forEach(a => {
     const id = idOf(a.getAttribute('href'));
     if (!id || out.has(id)) return;
     let node = a, depth = 0;
@@ -68,10 +78,19 @@ TABS_JS = r"""
 (sel) => {
   // LinkedIn's tracker tabs are plain elements (no role=tab, not a/button), so scan every element
   // and pick the innermost one whose whole text is a tab label ("Saved · 102", "Archived", ...).
-  const LABEL = /^(Saved|In Progress|Applied|Interview|Archived)(\s*[·•.|:-]?\s*\d[\d,]*)?$/i;
+  const LABEL = /^(Saved|In Progress|Applied|Interview|Archived)(\s*[·•.|:()-]*\s*\d[\d,]*\)?(\s+jobs?)?)?$/i;
+  const deep = (q) => {  // querySelectorAll that also looks inside open shadow roots
+    const out = [];
+    const walk = (r) => {
+      r.querySelectorAll(q).forEach(e => out.push(e));
+      r.querySelectorAll('*').forEach(e => { if (e.shadowRoot) walk(e.shadowRoot); });
+    };
+    walk(document);
+    return out;
+  };
   const norm = (el) => (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
   const found = [];
-  document.querySelectorAll('body *').forEach(el => {
+  deep('*').forEach(el => {
     const text = norm(el);
     if (!text || text.length > 30 || !LABEL.test(text)) return;
     if (Array.from(el.children).some(c => LABEL.test(norm(c)))) return;  // not innermost
@@ -109,6 +128,29 @@ TABS_JS = r"""
     return {text: t.text, selected: t.attr || styled, tag: t.tag, role: t.role, bg: t.bg, fg: t.fg,
       ariaChecked: t.ariaChecked};
   });
+}
+"""
+
+DIAG_JS = r"""
+() => {
+  const hits = [];
+  const seen = new Set();
+  let shadows = 0;
+  const walk = (r) => {
+    r.querySelectorAll('*').forEach(e => {
+      if (e.shadowRoot) { shadows++; walk(e.shadowRoot); }
+      const t = (e.innerText || '').trim().replace(/\s+/g, ' ');
+      if (t && t.length <= 40 && /saved|applied|progress|interview|archived/i.test(t)
+          && !e.closest('a[href*="/jobs/view/"]') && !seen.has(t)) {
+        seen.add(t);
+        hits.push(e.tagName.toLowerCase() + (e.getAttribute('role') ? '[' + e.getAttribute('role') + ']' : '')
+          + ': ' + t);
+      }
+    });
+  };
+  walk(document);
+  return {url: location.pathname, shadows, frames: window.frames.length,
+    body_chars: (document.body.innerText || '').length, hits: hits.slice(0, 15)};
 }
 """
 
@@ -272,7 +314,41 @@ def saved_tab_state(tabs: list[Tab]) -> tuple[Tab | None, bool]:
 
 
 def read_tabs(page: Any) -> list[Tab]:
-    return parse_tabs(page.evaluate(TABS_JS, sel.TAB_CANDIDATES))
+    """Tabs of the main page; if none, of every iframe (LinkedIn may embed the tracker)."""
+    tabs = parse_tabs(page.evaluate(TABS_JS, sel.TAB_CANDIDATES))
+    if tabs:
+        return tabs
+    for frame in getattr(page, "frames", [])[1:]:
+        try:
+            tabs = parse_tabs(frame.evaluate(TABS_JS, sel.TAB_CANDIDATES))
+        except Exception:  # noqa: BLE001  (detached / cross-origin frame)
+            continue
+        if tabs:
+            return tabs
+    return []
+
+
+def wait_for_tabs(page: Any, seconds: float = 12.0) -> list[Tab]:
+    """The pills render after the page settles: poll instead of reading once."""
+    deadline = time.monotonic() + seconds
+    while True:
+        tabs = read_tabs(page)
+        if tabs or time.monotonic() >= deadline:
+            return tabs
+        page.wait_for_timeout(1500)
+
+
+def tab_diagnostics(page: Any) -> str:
+    """Short text for the error message: what the page shows around the tab labels. No job data."""
+    try:
+        d = page.evaluate(DIAG_JS)
+    except Exception as exc:  # noqa: BLE001
+        return f"(diagnostics failed: {exc})"
+    hits = "; ".join(d["hits"]) or "none"
+    return (
+        f"page {d['url']}, text {d['body_chars']} chars, shadow roots {d['shadows']}, "
+        f"frames {d['frames']}, texts mentioning saved/applied/...: {hits}"
+    )
 
 
 def read_rows(page: Any) -> list[SavedJob]:
@@ -358,13 +434,14 @@ def open_saved_tab(
     dismiss_did_you_apply(page)
     ctx.screenshot(page, "tracker")
 
-    tabs = read_tabs(page)
+    tabs = wait_for_tabs(page)
     saved, active = saved_tab_state(tabs)
     if saved is None:
         require_logged_in_nav(page)  # logged out => BLOCKED (exit 3), not a selector error
         raise ScanError(
             "could not find the 'Saved' tab on the Jobs tracker page (tabs seen: "
-            f"{[t.name for t in tabs]}). Run: agent snapshot saved"
+            f"{[t.name for t in tabs]}). What the page shows: {tab_diagnostics(page)}. "
+            "Run: agent snapshot saved"
         )
     if not active:
         budget.spend("saved-tab-click")

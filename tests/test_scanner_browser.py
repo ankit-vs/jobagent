@@ -466,3 +466,39 @@ def test_tabs_without_a_dot_separator_are_still_found(server, pg, home):
     )
     res = scan(pg[1], home, server, "/jobs-tracker/")
     assert len(res.jobs) == 12 and res.complete
+
+
+_SHADOW = (
+    "<script>(function(){const h=document.createElement('div');"
+    "const sr=h.attachShadow({mode:'open'});"
+    "Array.from(document.body.childNodes).filter(n=>n.nodeName!=='SCRIPT')"
+    ".forEach(n=>sr.appendChild(n));document.body.appendChild(h);})();</script>"
+)
+
+
+def test_tracker_inside_a_shadow_root_is_read(server, pg, home):
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace("</body>", _SHADOW + "</body>")
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12 and res.complete
+
+
+def test_tabs_that_render_late_are_waited_for(server, pg, home):
+    html = sp.linkedin_like_page("Saved", 12)
+    late = (
+        "<script>const b=document.body;const kids=Array.from(b.childNodes)"
+        ".filter(n=>n.nodeName!=='SCRIPT');kids.forEach(n=>b.removeChild(n));"
+        "setTimeout(()=>kids.forEach(n=>b.appendChild(n)),2500);</script>"
+    )
+    PAGES["/jobs-tracker/"] = html.replace("</body>", late + "</body>")
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12
+
+
+def test_missing_tabs_error_includes_page_diagnostics(server, pg, home):
+    PAGES["/jobs-tracker/"] = sp.page(
+        "<nav>Home My Network Jobs Messaging Notifications Me</nav><h1>Job tracker</h1>"
+        "<div>Saved jobs list</div>"
+    )
+    with pytest.raises(ScanError, match="What the page shows.*Saved jobs list"):
+        scan(pg[1], home, server, "/jobs-tracker/")

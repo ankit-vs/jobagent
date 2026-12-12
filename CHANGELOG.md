@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.4 - saved-jobs: wait for the tabs, look inside shadow DOM and iframes, explain a failure
+- Live 2026-12-12 (v0.9.3): `agent saved-jobs` still found no tabs although the Saved tab was open. The page was not visible to me, so the reader is now tolerant instead of guessing one layout: it polls up to 12 s for the pills (they render after the page settles), searches open shadow roots and iframes, and accepts labels like "Saved (12)" and "Saved 12 jobs". Job cards and scrolling also look inside shadow roots.
+- NEW when the Saved tab is still not found, the error prints what the page shows around the tab words (page path, text length, shadow roots, frames, and the short texts that mention saved/applied/progress...). No job data is printed. Paste that line back.
+- Tests: tracker inside a shadow root, tabs that appear after 2.5 s, and the diagnostic message.
+
 ## 0.9.3 - closed jobs, saved-tab detection, jobs from links
 - FIX a job LinkedIn shows as closed ("no longer accepting applications") now ends as SKIPPED_FILTER with the reason (it used to stay BLOCKED and be retried). New transitions IN_PROGRESS/BLOCKED -> SKIPPED_FILTER. `agent apply` reports it as outcome `closed`.
 - FIX `agent saved-jobs` said "could not find the 'Saved' tab (tabs seen: [])". The tab matcher needed "Saved · 12"; it now also accepts "Saved 12", "Saved" alone and other separators. If it still fails, run `agent snapshot saved` and send the output.
