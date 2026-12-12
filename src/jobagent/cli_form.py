@@ -340,6 +340,7 @@ def _prepare_form(
     adapter = adapter_for(url)
     execute = (adapter.fill_allowed or args.any_host) and not args.plan_only
     _open_form(page, adapter, url, pacer)
+    adapter.wait_for_form(page)
     jc = JobContext.from_job(job)
     jc.skills = load_book(get_paths().root / "skills.yaml")
     if country_arg:

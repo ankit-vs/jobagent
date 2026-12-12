@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.5 - saved tabs inside a shadow root; careers pages with an embedded Greenhouse form
+- FIX `agent saved-jobs` (live 2026-12-13, v0.9.4 diagnostics): the tab labels ("Saved · 147", ...) are inside a shadow root and have no layout box of their own, so the reader dropped them as invisible. It now keeps them (visible pills are preferred only when at least two exist). If the active tab cannot be confirmed, the error lists the tabs and their selected flags.
+- FIX `agent apply --url` / `form fill` on a company careers page that embeds a Greenhouse board (URL with `gh_jid=`, e.g. a resilinc.ai page): the board is an iframe that loads after the page, and the page's own search box made the agent stop at "page is login". The Greenhouse adapter now waits up to 15 s (scrolling once) for the iframe, then fills inside it.
+- FIX the submission watcher reads iframes too, so a "Thank you for applying" shown inside an embedded board is recognised.
+- Tests (headless Chrome, synthetic pages): pills without a box in a shadow root; delayed embedded board; confirmation inside the iframe.
+
 ## 0.9.4 - saved-jobs: wait for the tabs, look inside shadow DOM and iframes, explain a failure
 - Live 2026-12-12 (v0.9.3): `agent saved-jobs` still found no tabs although the Saved tab was open. The page was not visible to me, so the reader is now tolerant instead of guessing one layout: it polls up to 12 s for the pills (they render after the page settles), searches open shadow roots and iframes, and accepts labels like "Saved (12)" and "Saved 12 jobs". Job cards and scrolling also look inside shadow roots.
 - NEW when the Saved tab is still not found, the error prints what the page shows around the tab words (page path, text length, shadow roots, frames, and the short texts that mention saved/applied/progress...). No job data is printed. Paste that line back.

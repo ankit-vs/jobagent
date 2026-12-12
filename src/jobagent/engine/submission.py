@@ -143,7 +143,14 @@ def snapshot(page: Any) -> PageSnap | None:
     try:
         if page.is_closed():
             return None
-        got = page.evaluate(_SNAP_JS) or {}
+        got = dict(page.evaluate(_SNAP_JS) or {})
+        for fr in list(getattr(page, "frames", []))[1:]:  # embedded boards show the result inside
+            try:
+                sub = fr.evaluate(_SNAP_JS) or {}
+            except Exception:  # noqa: BLE001  (frame navigating or detached)
+                continue
+            got["text"] = f"{got.get('text', '')}\n{sub.get('text', '')}"
+            got["controls"] = int(got.get("controls", 0)) + int(sub.get("controls", 0))
         try:
             title = page.title()
         except Exception:  # noqa: BLE001

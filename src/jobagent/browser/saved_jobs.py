@@ -113,11 +113,13 @@ TABS_JS = r"""
       bg: cs.backgroundColor, fg: cs.color, ariaChecked,
       attr: ariaChecked === 'true' || flag(pill) || flag(pill.parentElement)
         || !!pill.querySelector('input:checked, [aria-checked="true"]'),
-      visible: !!(pill.offsetWidth || pill.offsetHeight)});
+      visible: !!(pill.offsetWidth || pill.offsetHeight || pill.getClientRects().length)});
   });
   const byText = new Map();
   found.forEach(f => { if (!byText.has(f.text) || (f.visible && !byText.get(f.text).visible)) byText.set(f.text, f); });
-  const tabs = Array.from(byText.values()).filter(f => f.visible);
+  const all = Array.from(byText.values());
+  const seen = all.filter(f => f.visible);
+  const tabs = seen.length >= 2 ? seen : all;  // display:contents / shadow hosts report no box
   const clear = (c) => !c || c === 'transparent' || /rgba\(.*,\s*0\)$/.test(c);
   const count = (key) => tabs.reduce((m, t) => (m[t[key]] = (m[t[key]] || 0) + 1, m), {});
   const bgs = count('bg'), fgs = count('fg');
@@ -454,6 +456,7 @@ def open_saved_tab(
         raise ScanError(
             "could not confirm the Saved tab is the active tab (refusing to read: reading the "
             "Applied/In Progress tab by mistake would queue already-applied jobs). "
+            f"Tabs seen: {[(t.name, t.selected) for t in read_tabs(page)]}. "
             "Run: agent snapshot saved"
         )
     log_event(log, "saved_tab_ready", active_confirmed=active, count=saved.count if saved else None)

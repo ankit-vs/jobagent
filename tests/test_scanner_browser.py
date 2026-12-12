@@ -502,3 +502,26 @@ def test_missing_tabs_error_includes_page_diagnostics(server, pg, home):
     )
     with pytest.raises(ScanError, match="What the page shows.*Saved jobs list"):
         scan(pg[1], home, server, "/jobs-tracker/")
+
+
+def test_pills_without_a_layout_box_inside_shadow_root_are_still_tabs(server, pg, home):
+    # seen live 2026-12-13: labels were found in a shadow root but dropped by the visibility filter
+    pills = "".join(
+        f'<div style="display:contents">{t}</div>'
+        for t in ("Saved · 12", "In Progress · 3", "Applied · 9", "Interview · 0", "Archived")
+    )
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace(
+        "</body>",
+        (
+            "<script>(function(){const h=document.createElement('div');"
+            "const sr=h.attachShadow({mode:'open'});"
+            f"sr.innerHTML='<div id=\"x\">{pills}</div>';document.body.prepend(h);}})();</script>"
+        )
+        + "</body>",
+    )
+    from jobagent.browser.saved_jobs import read_tabs
+
+    pg[1].goto(f"http://127.0.0.1:{server}/jobs-tracker/")
+    names = [t.name for t in read_tabs(pg[1])]
+    assert "Saved" in names and "Applied" in names
