@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.8", "types-PyYAML"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.8", "types-PyYAML", "import-linter>=2", "bandit>=1.7", "pip-audit>=2.7"]
 
 [project.scripts]
 agent = "jobagent.cli:main"
@@ -62,3 +62,28 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 check_untyped_defs = true
 files = ["src/jobagent"]
+
+[tool.importlinter]
+root_package = "jobagent"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "engine is pure: no CLI and no Playwright"
+type = "forbidden"
+allow_indirect_imports = true
+source_modules = ["jobagent.engine"]
+forbidden_modules = [
+    "jobagent.cli",
+    "jobagent.cli_admin",
+    "jobagent.cli_ai",
+    "jobagent.cli_apply",
+    "jobagent.cli_common",
+    "jobagent.cli_form",
+    "jobagent.cli_interactive",
+    "jobagent.cli_linkedin",
+    "jobagent.cli_m2",
+    "jobagent.cli_profile",
+    "jobagent.cli_runtime",
+    "jobagent.cli_setup",
+    "playwright",
+]

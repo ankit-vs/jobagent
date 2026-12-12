@@ -12,3 +12,24 @@ jobs:
           python-version: "3.12"
       - run: pip install -e '.[dev]'
       - run: bash scripts/check.sh
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e '.[dev]'
+      - name: Personal data and forbidden files
+        run: python scripts/scan_personal.py
+      - name: Dependency vulnerabilities
+        run: pip-audit .
+      - name: Static security findings (report only until the known findings are fixed)
+        run: bandit -q -r src -ll
+        continue-on-error: true
+      - name: Secrets in history
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

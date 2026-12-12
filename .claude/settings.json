@@ -1,0 +1,53 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(~/.job-agent/**)",
+      "Edit(~/.job-agent/**)",
+      "Read(**/profile.yaml)",
+      "Read(**/answers.yaml)",
+      "Read(**/skip_questions.yaml)",
+      "Read(**/resume.txt)",
+      "Read(**/config.json)",
+      "Read(**/blocklist.txt)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(rm -rf*)",
+      "Bash(*--live*)"
+    ],
+    "ask": [
+      "Bash(agent *)",
+      "Bash(python -m jobagent*)",
+      "Bash(git push*)",
+      "Bash(git merge*)",
+      "Bash(git tag*)",
+      "Bash(git branch -D*)"
+    ],
+    "allow": [
+      "Bash(bash scripts/check.sh)",
+      "Bash(ruff *)",
+      "Bash(mypy*)",
+      "Bash(pytest*)",
+      "Bash(lint-imports*)",
+      "Bash(python scripts/scan_personal.py*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/pre_bash.py\""}
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/post_edit.py\""}
+        ]
+      }
+    ]
+  }
+}

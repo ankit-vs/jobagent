@@ -9,11 +9,19 @@ employer's apply URL and ATS, fills application forms and verifies submissions. 
 the user presses Submit and the agent verifies the result from the page; LinkedIn's "Did you apply?"
 is answered Yes only for VERIFIED jobs. Auto-submit is not built; don't add it unless the user asks.
 
+**Read first when relevant:** `docs/STANDARDS.md` (design and coding standards, the review rubric),
+`docs/DECISIONS.md` (every D-xx cited in code comments), `docs/RELEASE.md` (release format),
+`docs/ARCHITECTURE.md` (extension recipes). Guardrails live in `.claude/` (permissions, hooks,
+slash commands `/release`, `/verify-guide`, `/review`, `/close-version`, subagent `reviewer`).
+Ask before building: if scope, architecture or business logic is unclear, ask the user and discuss
+the options instead of guessing. Never delete or move files without asking first.
+
 ## Commands
 
 ```bash
 source .venv/bin/activate          # venv already exists; else: python3.12 -m venv .venv && pip install -e '.[dev]'
-bash scripts/check.sh              # quality gate: ruff check, ruff format --check, mypy, pytest. Run before finishing.
+bash scripts/check.sh              # quality gate: ruff check, ruff format --check, mypy, import contract, pytest. Run before finishing.
+python scripts/scan_personal.py    # personal-data and secret scan (CI runs it too); see Personal data
 pytest tests/test_m3_engine.py -k some_name     # single test file / test
 JOBAGENT_BROWSER_TESTS=1 pytest tests/test_scanner_browser.py tests/test_m3_browser.py  # headless Chrome on synthetic pages (~3 min)
 bash scripts/verify_m3.sh          # milestone verification in a scratch home (offline); --live touches the real home
@@ -67,7 +75,10 @@ command, DB migration. Follow them.
 - LinkedIn actions are paced (`config.json` `pacing`) with per-run/per-day page caps; stop on any
   throttle or challenge page. Don't weaken these.
 - Lint: ruff line length 100, rules E/F/I/UP/B/C901, **max complexity 20** (ratchet: never raise it).
-  mypy with the pydantic plugin over `src/jobagent`.
+  mypy with the pydantic plugin over `src/jobagent`. `lint-imports` enforces that `engine/` imports
+  no `cli*` and no Playwright.
+- Design: follow `docs/STANDARDS.md` (SOLID, dependency injection, Protocol vs abstract base class,
+  the listed patterns only where they remove a real branch). Pure logic stays functions.
 
 ## Personal data
 
@@ -78,23 +89,27 @@ which point `JOBAGENT_HOME` at a tmp dir. Never put real personal values in code
 docs or `*.example.*` files, and never read from or write to the real `~/.job-agent` in tests.
 `test_answer.txt` in the repo root is a stray personal text file, not a fixture.
 
+`scripts/scan_personal.py` blocks forbidden file types, emails and phones outside a dummy allow-list,
+secret shapes and your own terms from a local-only `~/.job-agent/blocklist.txt` (real name, email,
+phone; never commit it). It runs in CI, as a Claude hook before `git commit` / `git push`, and as a
+git hook: enable once per clone with `git config core.hooksPath scripts/githooks`.
+
 ## Git and releases
 
-GitHub `ankit-vs/jobagent`, **public**.
+GitHub `ankit-vs/jobagent`, **public**. Full release format: `docs/RELEASE.md`.
 
-- `main` holds only code the user has verified on their Mac. Each verified version is tagged (`v0.8.2`).
-- Each milestone has its own branch (now `m3-forms`; next e.g. `m4-submit`). Versions and fixes are
-  commits on that branch. Never commit new work straight to `main`.
-- Commit and push only when the user asks. After the user confirms a version passed, merge the branch
-  into `main` and tag it. No update zips.
-- Each version updates `VERSION`, `src/jobagent/__init__.py`, `CHANGELOG.md` (newest first) and
-  `UPDATE_NOTES.md`. The full list of files to update per version is in `docs/RELEASE.md`; follow it.
+- `main` holds only code the user has verified on their Mac, and receives changes only by pull
+  request with the `check` status green (merge commit). Never commit to `main`; never force-push.
+- Branches: `m4-submit` style for a milestone, `feat/...` and `fix/...` for others (from `main`),
+  `chore/...` for docs, CI and tooling. Each verified version is tagged (`v0.8.2`) after the merge.
+- Commits: `vX.Y.Z: type: summary` for versions; `chore: summary` for changes that do not bump the version.
+- Commit and push only when the user asks.
+- Each version updates `VERSION`, `src/jobagent/__init__.py`, `CHANGELOG.md` (current milestone,
+  newest first) and `UPDATE_NOTES.md`, plus the other files in `docs/RELEASE.md`. Closed
+  milestones' changelogs live in `docs/changelog/`.
 - Be explicit about what only a live run can verify (browser modules).
-- Public repo: never commit resumes, profile or answer files, form snapshots, screenshots, logs or real
-  contact details. Check the diff before every push.
+- Public repo: never commit resumes, profile or answer files, form snapshots, screenshots, logs or
+  real contact details. The scan and the Claude hook check this; still read the diff.
 
-## Stale references
-
-README's status line is out of date, and it mentions `scripts/verify_m0.sh`, which doesn't exist.
-Status, spec and the user's preferences live in the claude.ai Project (`plan/`). Technical decision ids
-(D-11, D-21, ...) in comments are explained in `docs/DECISIONS.md`.
+Status, spec, open questions and the user's preferences live in the claude.ai Project (`plan/`).
+Technical decision ids (D-xx) in comments are explained in `docs/DECISIONS.md`.

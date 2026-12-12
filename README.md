@@ -62,7 +62,7 @@ Pipeline: extract fields -> rules map each to an *intent* -> resolver supplies a
 Set `JOBAGENT_HOME` to relocate it. Personal data (`profile.yaml`), the DB and logs are never committed or shipped.
 
 ## Dev
-See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments) and `docs/RELEASE.md` (what every version must update).
+See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/STANDARDS.md` (coding and design standards), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments), `docs/RELEASE.md` (what every version must update) and `docs/changelog/` (closed milestones).
 ```bash
 bash scripts/check.sh      # ruff, format, mypy, complexity gate (20), pytest -> CHECK OK
 bash scripts/verify_m1.sh [--live]
