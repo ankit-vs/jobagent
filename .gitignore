@@ -29,3 +29,6 @@ resume.txt
 *.zip
 test_answer.txt
 docs/agent_instructions_archive.md
+# Claude Code local files
+.claude/settings.local.json
+CLAUDE.local.md

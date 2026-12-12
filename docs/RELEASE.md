@@ -1,13 +1,26 @@
 # Release checklist
 
-Every version is a commit on the milestone branch, message `vX.Y.Z: summary`. `main` only receives
-versions the user has verified on their Mac, then the merge is tagged `vX.Y.Z`.
+Every version is a commit on the milestone branch, message `vX.Y.Z: type: summary` (type: feat, fix,
+refactor, test). Commits that do not change behaviour or version (docs, CI, tooling) are
+`chore: summary`. `main` only receives versions the user has verified on their Mac, through a pull
+request with the `check` status green (merge commit, never squash); then the merge is tagged
+`vX.Y.Z` and a GitHub Release is created from the tag with `UPDATE_NOTES.md` as its body.
+
+## Branches
+| Branch | For | Starts from |
+|---|---|---|
+| `mN-name` | a milestone (many versions) | `main` |
+| `feat/...`, `fix/...` | a feature or fix outside a milestone | `main` |
+| `chore/...` | docs, CI, tooling (no version bump) | the branch it depends on |
+
+Fetch the branch explicitly before pushing (`git fetch origin +refs/heads/BR:refs/remotes/origin/BR`):
+two chats may push to one branch. Fast-forward or rebase; never force-push.
 
 ## Every version
 | File | Update |
 |---|---|
 | `VERSION`, `src/jobagent/__init__.py` | same new number (`tests/test_version.py` checks this) |
-| `CHANGELOG.md` | new entry at the top |
+| `CHANGELOG.md` | new entry at the top (current milestone only) |
 | `UPDATE_NOTES.md` | replace it with the sections below |
 | `tests/` | a test for each fix or feature |
 | `scripts/verify_<milestone>.sh` | covers the change; accepts the new version number |
@@ -18,7 +31,8 @@ versions the user has verified on their Mac, then the merge is tagged `vX.Y.Z`.
 | `README.md` | status, commands or setup change |
 | `CLAUDE.md` | layout, rules, commands or workflow change |
 | `docs/ARCHITECTURE.md` | new module or extension point |
-| `docs/DECISIONS.md` | a new design decision (new D-xx) |
+| `docs/DECISIONS.md` | a new design decision (new D-xx); the only decision record |
+| `docs/STANDARDS.md` | a coding or design standard changes |
 | `*.example.*` | config or profile schema change (add a migration that keeps data) |
 | `pyproject.toml` | dependency change |
 | `.gitignore` | new local or personal file type |
@@ -33,6 +47,11 @@ versions the user has verified on their Mac, then the merge is tagged `vX.Y.Z`.
 7. Verified here / NOT verified (browser modules can only be verified live)
 8. Known limitations
 
+## Closing a milestone
+Move that milestone's entries from `CHANGELOG.md` to `docs/changelog/mN.md`, fold the as-built notes
+into the spec (project `plan/01`), then run `/review audit` before starting the next milestone.
+
 ## Before pushing
-Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed). Review the
-diff for personal data: this repo is public.
+Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and
+`python scripts/scan_personal.py`. Review the diff for personal data: this repo is public. Run
+`/review` for a diff review. Tell the user which files were updated and which needed no change.
