@@ -267,3 +267,22 @@ def test_apply_automatic_mode_stops_at_consent_boxes(pg, server, tmp_path, home,
     # if the form has no consent box the attempt proceeds to the watch (here: Enter, no stdin)
     row, state, att = _attempt(pg, server, tmp_path, home, conn, lambda s: True, mode="automatic")
     assert att["ended_at"] and att["outcome"] in ("blocked", "not_submitted", "pending_information")
+
+
+def test_confirm_on_linkedin_uses_the_open_tab_and_answers_yes(pg, home, conn):
+    pg.set_content(DIALOG)
+    now = "2026-11-27T00:00:00+00:00"
+    conn.execute(
+        "INSERT INTO jobs(id, linkedin_job_id, state, first_seen_at, last_seen_at, created_at,"
+        " updated_at) VALUES (1,'111','VERIFIED',?,?,?,?)",
+        (now, now, now, now),
+    )
+    job = dict(conn.execute("SELECT * FROM jobs WHERE id=1").fetchone())
+    with RunContext(home, "t") as ctx:
+        st, why = cli_apply.confirm_on_linkedin(
+            ctx, pg.context, ctx.conn, job, PageBudget(10), Pacer.fast(), pg
+        )
+    assert st == "answered", why
+    assert (
+        conn.execute("SELECT state FROM jobs WHERE id=1").fetchone()["state"] == "LINKEDIN_UPDATED"
+    )

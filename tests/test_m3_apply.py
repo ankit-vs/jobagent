@@ -394,3 +394,36 @@ def test_learn_does_not_flag_dropdowns_as_changed_answers():
     )
     bank = SimpleNamespace(get=lambda k: {"value": "yes i have experience with apis"})
     assert _offer_updates([f], {1: "Yes"}, [r], bank) == 0
+
+
+def test_click_through_outcomes(monkeypatch):
+    from jobagent.browser import apply_nav
+
+    def fake(status):
+        return lambda *a, **k: apply_nav.Resolution(status, detail="d")
+
+    for status, want in [
+        (apply_nav.ALREADY_APPLIED, "already_applied"),
+        (apply_nav.CLOSED, "blocked"),
+        (apply_nav.EASY_APPLY, "blocked"),
+        (apply_nav.NO_APPLY_BUTTON, "blocked"),
+    ]:
+        monkeypatch.setattr(apply_nav, "resolve_apply", fake(status))
+        oc = cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None)
+        assert oc.outcome == want
+    monkeypatch.setattr(apply_nav, "resolve_apply", fake(apply_nav.RESOLVED))
+    assert cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None) is None
+    monkeypatch.setattr(apply_nav, "resolve_apply", fake(apply_nav.NO_NAVIGATION))
+    assert cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None) is None
+
+
+def test_watch_ignores_linkedin_tabs():
+    class P:
+        def __init__(self, url):
+            self.url = url
+
+        def is_closed(self):
+            return False
+
+    ctx = SimpleNamespace(pages=[P("https://www.linkedin.com/jobs/view/1/"), P("https://x.com/a")])
+    assert [p.url for p in cli_apply._employer_pages(ctx)] == ["https://x.com/a"]

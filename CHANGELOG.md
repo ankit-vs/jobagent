@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.2 - `agent apply` opens the form through LinkedIn's Apply button
+- CHANGE `agent apply` now clicks Apply on the LinkedIn job page (the same code as `resolve-apply --click`), so LinkedIn registers the click and shows "Did you apply?" afterwards. The form is filled in a new tab; the LinkedIn tab stays open. After VERIFIED the agent brings that tab forward and answers Yes (reloading it once if the prompt is not showing yet). LinkedIn tabs are ignored when watching for the confirmation.
+- NEW `--no-linkedin` skips all of it: the employer form opens directly (saves the extra click and about two page loads per job), and LinkedIn is not answered. Job closed / already applied / Easy Apply / no Apply button on LinkedIn stop the attempt before any form is opened (already applied -> ALREADY_APPLIED, the others BLOCKED with the reason).
+
 ## 0.9.1 - patch (from your v0.9.0 run)
 - FIX `agent apply --job-id` said "not applicable" for jobs still in DISCOVERED (never analysed). A job you name explicitly is now taken through ANALYZED -> READY by your choice, then IN_PROGRESS. When a job cannot be applied to, the message now gives its state and the missing step (for example "no employer link yet").
 - FIX `--learn` offered to "replace your saved answer" with "Yes" for a dropdown (web APIs question): a dropdown shows the chosen option, not the saved sentence. Dropdowns, radios and comboboxes are no longer compared with saved text; only free-text boxes are.
