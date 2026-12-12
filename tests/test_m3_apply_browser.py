@@ -267,3 +267,73 @@ def test_apply_automatic_mode_stops_at_consent_boxes(pg, server, tmp_path, home,
     # if the form has no consent box the attempt proceeds to the watch (here: Enter, no stdin)
     row, state, att = _attempt(pg, server, tmp_path, home, conn, lambda s: True, mode="automatic")
     assert att["ended_at"] and att["outcome"] in ("blocked", "not_submitted", "pending_information")
+
+
+def test_confirm_on_linkedin_uses_the_open_tab_and_answers_yes(pg, home, conn):
+    pg.set_content(DIALOG)
+    now = "2026-11-27T00:00:00+00:00"
+    conn.execute(
+        "INSERT INTO jobs(id, linkedin_job_id, state, first_seen_at, last_seen_at, created_at,"
+        " updated_at) VALUES (1,'111','VERIFIED',?,?,?,?)",
+        (now, now, now, now),
+    )
+    job = dict(conn.execute("SELECT * FROM jobs WHERE id=1").fetchone())
+    with RunContext(home, "t") as ctx:
+        st, why = cli_apply.confirm_on_linkedin(
+            ctx, pg.context, ctx.conn, job, PageBudget(10), Pacer.fast(), pg
+        )
+    assert st == "answered", why
+    assert (
+        conn.execute("SELECT state FROM jobs WHERE id=1").fetchone()["state"] == "LINKEDIN_UPDATED"
+    )
+
+
+# -- embedded Greenhouse board on a careers page (v0.9.5) -------------------------------------
+
+_BOARD = """<html><body><h1>Application</h1><form onsubmit="return false">
+<label>First Name<input name=f></label><label>Email<input type=email name=e></label>
+<label>Last Name<input name=l></label><input type=file>
+<button id=go onclick="document.body.innerHTML='<h1>Thank you for applying</h1>'">Submit</button>
+</form></body></html>"""
+_CAREERS = """<html><body><header><a href=/login>Sign in</a> <input placeholder=Search></header>
+<h1>Senior Engineer</h1><button>Apply</button>
+<script>setTimeout(()=>{const f=document.createElement('iframe');
+f.src='https://job-boards.greenhouse.io/embed/job_app?for=x&token=1';
+document.body.appendChild(f);},2500);</script></body></html>"""
+
+
+def _route_board(pg):
+    pg.route(
+        "https://job-boards.greenhouse.io/**",
+        lambda r: r.fulfill(status=200, content_type="text/html", body=_BOARD),
+    )
+    pg.route(
+        "https://careers.example.com/**",
+        lambda r: r.fulfill(status=200, content_type="text/html", body=_CAREERS),
+    )
+
+
+def test_greenhouse_adapter_waits_for_the_embedded_board(pg):
+    from jobagent.ats.greenhouse import GreenhouseAdapter
+
+    _route_board(pg)
+    pg.goto("https://careers.example.com/jobs?gh_jid=123")
+    ad = GreenhouseAdapter()
+    assert ad.target(pg) is pg  # nothing yet
+    ad.wait_for_form(pg, seconds=12)
+    tgt = ad.target(pg)
+    assert tgt is not pg and "greenhouse.io" in tgt.url
+
+
+def test_snapshot_reads_the_confirmation_inside_the_iframe(pg):
+    from jobagent.ats.greenhouse import GreenhouseAdapter
+
+    _route_board(pg)
+    pg.goto("https://careers.example.com/jobs?gh_jid=123")
+    ad = GreenhouseAdapter()
+    ad.wait_for_form(pg, seconds=12)
+    before = submission.snapshot(pg)
+    assert before is not None and before.controls >= 3
+    ad.target(pg).click("#go")
+    after = submission.snapshot(pg)
+    assert after is not None and submission.detect(after).status == "confirmed"

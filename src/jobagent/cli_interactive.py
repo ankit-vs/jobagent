@@ -261,6 +261,8 @@ def _offer_updates(
     for f in fresh:
         key = keys.get(norm(f.label), "")
         entry = bank.get(key) if key and not key.startswith(("profile:", "skill")) else None
+        if f.is_choice or f.popup:  # a dropdown shows the chosen option, not the saved sentence
+            continue
         new = values.get(f.ord, "")
         if entry is None or not new or already_known(str(entry.get("value", "")), new):
             continue

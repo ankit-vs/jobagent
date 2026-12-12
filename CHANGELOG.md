@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.9.5 - saved tabs inside a shadow root; careers pages with an embedded Greenhouse form
+- FIX `agent saved-jobs` (live 2026-12-13, v0.9.4 diagnostics): the tab labels ("Saved · 147", ...) are inside a shadow root and have no layout box of their own, so the reader dropped them as invisible. It now keeps them (visible pills are preferred only when at least two exist). If the active tab cannot be confirmed, the error lists the tabs and their selected flags.
+- FIX `agent apply --url` / `form fill` on a company careers page that embeds a Greenhouse board (URL with `gh_jid=`, e.g. a resilinc.ai page): the board is an iframe that loads after the page, and the page's own search box made the agent stop at "page is login". The Greenhouse adapter now waits up to 15 s (scrolling once) for the iframe, then fills inside it.
+- FIX the submission watcher reads iframes too, so a "Thank you for applying" shown inside an embedded board is recognised.
+- Tests (headless Chrome, synthetic pages): pills without a box in a shadow root; delayed embedded board; confirmation inside the iframe.
+
+## 0.9.4 - saved-jobs: wait for the tabs, look inside shadow DOM and iframes, explain a failure
+- Live 2026-12-12 (v0.9.3): `agent saved-jobs` still found no tabs although the Saved tab was open. The page was not visible to me, so the reader is now tolerant instead of guessing one layout: it polls up to 12 s for the pills (they render after the page settles), searches open shadow roots and iframes, and accepts labels like "Saved (12)" and "Saved 12 jobs". Job cards and scrolling also look inside shadow roots.
+- NEW when the Saved tab is still not found, the error prints what the page shows around the tab words (page path, text length, shadow roots, frames, and the short texts that mention saved/applied/progress...). No job data is printed. Paste that line back.
+- Tests: tracker inside a shadow root, tabs that appear after 2.5 s, and the diagnostic message.
+
+## 0.9.3 - closed jobs, saved-tab detection, jobs from links
+- FIX a job LinkedIn shows as closed ("no longer accepting applications") now ends as SKIPPED_FILTER with the reason (it used to stay BLOCKED and be retried). New transitions IN_PROGRESS/BLOCKED -> SKIPPED_FILTER. `agent apply` reports it as outcome `closed`.
+- FIX `agent saved-jobs` said "could not find the 'Saved' tab (tabs seen: [])". The tab matcher needed "Saved · 12"; it now also accepts "Saved 12", "Saved" alone and other separators. If it still fails, run `agent snapshot saved` and send the output.
+- NEW `agent add-job LINK [LINK...]` adds jobs without applying. A LinkedIn job link (`/jobs/view/ID`) becomes a DISCOVERED job with the real LinkedIn id (the Saved scan will not duplicate it). An employer link (for example a Greenhouse board URL) becomes a READY job with id `ext-<hash>`; tracking parameters are removed and the same link is never added twice.
+- NEW `agent apply --url LINK [LINK...]` adds and applies in one step. Employer links never touch LinkedIn (no click, no "Did you apply?").
+
+## 0.9.2 - `agent apply` opens the form through LinkedIn's Apply button
+- CHANGE `agent apply` now clicks Apply on the LinkedIn job page (the same code as `resolve-apply --click`), so LinkedIn registers the click and shows "Did you apply?" afterwards. The form is filled in a new tab; the LinkedIn tab stays open. After VERIFIED the agent brings that tab forward and answers Yes (reloading it once if the prompt is not showing yet). LinkedIn tabs are ignored when watching for the confirmation.
+- NEW `--no-linkedin` skips all of it: the employer form opens directly (saves the extra click and about two page loads per job), and LinkedIn is not answered. Job closed / already applied / Easy Apply / no Apply button on LinkedIn stop the attempt before any form is opened (already applied -> ALREADY_APPLIED, the others BLOCKED with the reason).
+
+## 0.9.1 - patch (from your v0.9.0 run)
+- FIX `agent apply --job-id` said "not applicable" for jobs still in DISCOVERED (never analysed). A job you name explicitly is now taken through ANALYZED -> READY by your choice, then IN_PROGRESS. When a job cannot be applied to, the message now gives its state and the missing step (for example "no employer link yet").
+- FIX `--learn` offered to "replace your saved answer" with "Yes" for a dropdown (web APIs question): a dropdown shows the chosen option, not the saved sentence. Dropdowns, radios and comboboxes are no longer compared with saved text; only free-text boxes are.
+- CHANGE the AI skip list no longer contains GitHub, LinkedIn, Twitter or X profile (you keep those in your profile, so they are filled before the AI is involved). Built-ins that remain: website, portfolio, blog, pronouns, address, referral, "how did you hear", additional information. Edit with `agent profile skip-questions remove TEXT` (switches a built-in off) or `add TEXT`.
+- NOTE the skip list only decides what is sent to the AI. A skipped optional question is still asked in the terminal under `--ask` (Enter skips it).
+
 ## 0.9.0 - `agent apply`: tracked applications, submission verification, shared matching
 - NEW `agent apply --job-id ID` (or `--ats greenhouse`): fills the form like `form fill`, then leaves Chrome open and WATCHES the page while you review and press Submit yourself. When the page shows the confirmation ("Thank you for applying", "Application submitted", ... and the form is gone) it finishes by itself; Enter means "I'm done, check now"; if the page is unclear you are asked (yes / no / not sure). Confirmed -> SUBMITTED -> VERIFIED with evidence (screenshot, matched wording, URL without query). You said yes but the page did not confirm -> SUBMITTED_UNVERIFIED. Not submitted -> PENDING_INFORMATION (which required questions had no answer) or stays IN_PROGRESS with the reason (Enter without submit, Chrome closed, time limit). Crash or form did not open -> FAILED. Not a form / login / CAPTCHA in automatic mode -> BLOCKED. `form fill` stays a state-neutral dry run. The agent still never clicks Submit.
 - NEW `attempts` table (schema v7) and `agent applications [--job-id ID] [--json]`: every try with outcome and reason; open attempts left by a crashed run are closed as "abandoned" at the next start.

@@ -456,3 +456,72 @@ def test_lazy_job_fetcher_reads_jd_closed_and_respects_budget(server, pg, home, 
         f.close()
         used = ctx.conn.execute("SELECT COUNT(*) FROM page_loads").fetchone()[0]
         assert used == 2
+
+
+def test_tabs_without_a_dot_separator_are_still_found(server, pg, home):
+    # LinkedIn may render the pills as "Saved 12" (no middle dot); seen as 'tabs seen: []' live
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace("Saved · 12", "Saved 12").replace(
+        "Saved · 12", "Saved 12"
+    )
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12 and res.complete
+
+
+_SHADOW = (
+    "<script>(function(){const h=document.createElement('div');"
+    "const sr=h.attachShadow({mode:'open'});"
+    "Array.from(document.body.childNodes).filter(n=>n.nodeName!=='SCRIPT')"
+    ".forEach(n=>sr.appendChild(n));document.body.appendChild(h);})();</script>"
+)
+
+
+def test_tracker_inside_a_shadow_root_is_read(server, pg, home):
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace("</body>", _SHADOW + "</body>")
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12 and res.complete
+
+
+def test_tabs_that_render_late_are_waited_for(server, pg, home):
+    html = sp.linkedin_like_page("Saved", 12)
+    late = (
+        "<script>const b=document.body;const kids=Array.from(b.childNodes)"
+        ".filter(n=>n.nodeName!=='SCRIPT');kids.forEach(n=>b.removeChild(n));"
+        "setTimeout(()=>kids.forEach(n=>b.appendChild(n)),2500);</script>"
+    )
+    PAGES["/jobs-tracker/"] = html.replace("</body>", late + "</body>")
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12
+
+
+def test_missing_tabs_error_includes_page_diagnostics(server, pg, home):
+    PAGES["/jobs-tracker/"] = sp.page(
+        "<nav>Home My Network Jobs Messaging Notifications Me</nav><h1>Job tracker</h1>"
+        "<div>Saved jobs list</div>"
+    )
+    with pytest.raises(ScanError, match="What the page shows.*Saved jobs list"):
+        scan(pg[1], home, server, "/jobs-tracker/")
+
+
+def test_pills_without_a_layout_box_inside_shadow_root_are_still_tabs(server, pg, home):
+    # seen live 2026-12-13: labels were found in a shadow root but dropped by the visibility filter
+    pills = "".join(
+        f'<div style="display:contents">{t}</div>'
+        for t in ("Saved · 12", "In Progress · 3", "Applied · 9", "Interview · 0", "Archived")
+    )
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace(
+        "</body>",
+        (
+            "<script>(function(){const h=document.createElement('div');"
+            "const sr=h.attachShadow({mode:'open'});"
+            f"sr.innerHTML='<div id=\"x\">{pills}</div>';document.body.prepend(h);}})();</script>"
+        )
+        + "</body>",
+    )
+    from jobagent.browser.saved_jobs import read_tabs
+
+    pg[1].goto(f"http://127.0.0.1:{server}/jobs-tracker/")
+    names = [t.name for t in read_tabs(pg[1])]
+    assert "Saved" in names and "Applied" in names

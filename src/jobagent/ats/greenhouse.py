@@ -10,6 +10,7 @@ clicked (it would send the resume to a third party).
 
 from __future__ import annotations
 
+import time
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -28,6 +29,25 @@ class GreenhouseAdapter(Adapter):
         if host.endswith("greenhouse.io"):
             return True
         return "gh_jid" in parse_qs(urlparse(url).query)
+
+    def wait_for_form(self, page: Any, seconds: float = 15.0) -> None:
+        """Careers pages embed the board in an iframe that loads after the page: wait for it.
+
+        Only when the page is not itself a greenhouse.io board. Scrolls once (lazy iframes)."""
+        if host_of(page.url).endswith("greenhouse.io"):
+            return
+        deadline = time.monotonic() + seconds
+        scrolled = False
+        while time.monotonic() < deadline:
+            if self.target(page) is not page:
+                return
+            if not scrolled:
+                scrolled = True
+                try:
+                    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                except Exception:  # noqa: BLE001
+                    pass
+            page.wait_for_timeout(1000)
 
     def target(self, page: Any) -> Any:
         """A greenhouse.io iframe with inputs (embedded board) if there is one, else the page."""

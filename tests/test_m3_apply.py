@@ -175,7 +175,8 @@ def test_skip_rules():
     assert skiplist.decide("Website", False, ph).action == "skip"
     assert skiplist.decide("Personal website or portfolio URL", False, ph).action == "skip"
     assert skiplist.decide("Website", True, ph).action == "ask"  # required: never silent
-    assert skiplist.decide("LinkedIn Profile", False, ph).action == "skip"
+    assert skiplist.decide("LinkedIn Profile", False, ph).action == "draft"  # you can answer it
+    assert skiplist.decide("GitHub", False, ph).action == "draft"
     assert skiplist.decide("Describe your experience with LLM agents", False, ph).action == "draft"
     assert skiplist.decide("Why do you want to work here?", True, ph).action == "draft"
 
@@ -356,3 +357,134 @@ def test_preferred_first_name_is_saved_to_profile(home, monkeypatch):
     assert _save_profile_text(it, "Ankit")
     assert load_profile(home).identity.preferred_first_name == "Ankit"
     assert not _save_profile_text(it, "  ")
+
+
+def test_explicit_job_id_can_start_from_discovered(conn):
+    from jobagent import db
+
+    jid = db.add_job(conn, "J9", title="t", company="c", employer_url="https://x.com/a")
+    job = dict(conn.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
+    assert job["state"] == "DISCOVERED"
+    assert "not ready" in cli_apply.enter_attempt(conn, job, None, False)
+    assert cli_apply.enter_attempt(conn, job, None, True) is None
+    assert conn.execute("SELECT state FROM jobs WHERE id=?", (jid,)).fetchone()["state"] == (
+        "IN_PROGRESS"
+    )
+
+
+def test_learn_does_not_flag_dropdowns_as_changed_answers():
+    from jobagent.cli_interactive import _offer_updates
+    from jobagent.engine.executor import FieldResult
+    from jobagent.engine.fields import Field
+
+    f = Field(ord=1, type="select", label="Do you have experience with APIs?")
+    r = FieldResult(
+        f.fid,
+        1,
+        f.label,
+        "select",
+        False,
+        None,
+        "rule",
+        1.0,
+        "fill",
+        "answer_bank:q:abcdef0123",
+        True,
+        "verified",
+    )
+    bank = SimpleNamespace(get=lambda k: {"value": "yes i have experience with apis"})
+    assert _offer_updates([f], {1: "Yes"}, [r], bank) == 0
+
+
+def test_click_through_outcomes(monkeypatch):
+    from jobagent.browser import apply_nav
+
+    def fake(status):
+        return lambda *a, **k: apply_nav.Resolution(status, detail="d")
+
+    for status, want in [
+        (apply_nav.ALREADY_APPLIED, "already_applied"),
+        (apply_nav.CLOSED, "closed"),
+        (apply_nav.EASY_APPLY, "blocked"),
+        (apply_nav.NO_APPLY_BUTTON, "blocked"),
+    ]:
+        monkeypatch.setattr(apply_nav, "resolve_apply", fake(status))
+        oc = cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None)
+        assert oc.outcome == want
+    monkeypatch.setattr(apply_nav, "resolve_apply", fake(apply_nav.RESOLVED))
+    assert cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None) is None
+    monkeypatch.setattr(apply_nav, "resolve_apply", fake(apply_nav.NO_NAVIGATION))
+    assert cli_apply._click_through(None, None, None, {"linkedin_job_id": "1"}, None, None) is None
+
+
+def test_watch_ignores_linkedin_tabs():
+    class P:
+        def __init__(self, url):
+            self.url = url
+
+        def is_closed(self):
+            return False
+
+    ctx = SimpleNamespace(pages=[P("https://www.linkedin.com/jobs/view/1/"), P("https://x.com/a")])
+    assert [p.url for p in cli_apply._employer_pages(ctx)] == ["https://x.com/a"]
+
+
+# -- jobs from links (v0.9.3) -------------------------------------------------------------------
+
+
+def test_parse_link_kinds():
+    from jobagent import joblink
+
+    a = joblink.parse_link("https://job-boards.greenhouse.io/togetherai/jobs/5309323007")
+    assert a and a.kind == "employer" and a.job_id.startswith("ext-")
+    b = joblink.parse_link(
+        "https://job-boards.greenhouse.io/togetherai/jobs/5309323007?utm_source=x#app"
+    )
+    assert b and b.job_id == a.job_id and "utm" not in b.url and "#" not in b.url
+    li = joblink.parse_link("https://www.linkedin.com/jobs/view/4487411540/?refId=abc")
+    assert li and (li.kind, li.job_id) == ("linkedin", "4487411540")
+    li2 = joblink.parse_link(
+        "https://www.linkedin.com/jobs/view/applied-ai-engineer-at-x-4487411540"
+    )
+    assert li2 and li2.job_id == "4487411540"
+    li3 = joblink.parse_link("https://www.linkedin.com/jobs/collections/?currentJobId=4487411540")
+    assert li3 and li3.job_id == "4487411540"
+    assert joblink.parse_link("https://www.linkedin.com/feed/") is None
+    assert joblink.parse_link("not a link") is None
+    assert joblink.parse_link("ftp://x.com/a") is None
+
+
+def test_add_link_is_idempotent_and_employer_jobs_are_ready(conn):
+    from jobagent import joblink
+
+    link = joblink.parse_link("https://job-boards.greenhouse.io/togetherai/jobs/5309323007")
+    jid, created = joblink.add_link(conn, link)
+    assert created
+    row = conn.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert row["state"] == "READY" and row["ats"] == "greenhouse" and row["company"] == "togetherai"
+    assert joblink.add_link(conn, link) == (jid, False)
+    assert conn.execute("SELECT COUNT(*) c FROM jobs").fetchone()["c"] == 1
+    li = joblink.parse_link("https://www.linkedin.com/jobs/view/4487411540/")
+    jid2, c2 = joblink.add_link(conn, li)
+    assert (
+        c2
+        and conn.execute("SELECT state FROM jobs WHERE id=?", (jid2,)).fetchone()[0] == "DISCOVERED"
+    )
+
+
+def test_add_links_rejects_bad_input_and_adds_nothing(conn, home, capsys):
+    from jobagent.runctx import RunContext
+
+    with RunContext(home, "t") as ctx:
+        assert (
+            cli_apply._add_links(ctx, ["https://boards.greenhouse.io/a/jobs/1", "nonsense"]) is None
+        )
+    assert conn.execute("SELECT COUNT(*) c FROM jobs").fetchone()["c"] == 0
+    assert "Nothing was added" in capsys.readouterr().err
+
+
+def test_closed_job_ends_as_skipped_filter(conn):
+    oc = cli_apply.Outcome("closed", JobState.SKIPPED_FILTER, "job closed on LinkedIn")
+    state, att, _ = _run_job(conn, oc)
+    assert state == "SKIPPED_FILTER" and att["outcome"] == "closed"
+    assert cli_apply._pick_apply_jobs(conn, SimpleNamespace(job_id=None, ats=None, limit=5)) == []

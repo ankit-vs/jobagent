@@ -6,6 +6,8 @@ confirmation (or you press Enter, or Chrome closes) the outcome is decided from 
 
 * confirmed by the page              -> SUBMITTED -> VERIFIED, evidence saved,
                                         LinkedIn "Did you apply?" = Yes
+  (the form is opened by clicking Apply on the LinkedIn job page, so LinkedIn shows that prompt;
+  `--no-linkedin` skips the click and the answer)
 * you say it went through (unclear)  -> SUBMITTED_UNVERIFIED (LinkedIn is NOT touched)
 * not submitted, questions open      -> PENDING_INFORMATION (which questions)
 * not submitted, nothing else        -> stays IN_PROGRESS with the reason (still attempted)
@@ -25,7 +27,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from . import repo
+from . import joblink, repo
+from .browser import apply_nav
 from .browser.budget import BudgetExceeded
 from .browser.common import BlockedError, ensure_logged_in
 from .browser.did_you_apply import answer_yes, has_captcha
@@ -138,7 +141,10 @@ def enter_attempt(conn: Any, job: dict[str, Any], run_id: str, explicit: bool) -
         if state == "FAILED":
             transition_job(conn, jid, JobState.READY, "retry requested: agent apply", run_id)
             state = "READY"
-        if state == "SKIPPED_LOW_SCORE" and explicit:
+        if explicit and state == "DISCOVERED":
+            transition_job(conn, jid, JobState.ANALYZED, "you chose this job explicitly", run_id)
+            state = "ANALYZED"
+        if explicit and state in ("ANALYZED", "SKIPPED_LOW_SCORE"):
             transition_job(conn, jid, JobState.READY, "you chose this job explicitly", run_id)
             state = "READY"
         if state not in ("READY", "PENDING_INFORMATION", "BLOCKED"):
@@ -173,7 +179,8 @@ def _pick_apply_jobs(conn: Any, args: argparse.Namespace) -> list[dict[str, Any]
     marks = ",".join("?" * len(APPLY_STATES))
     rows = conn.execute(
         f"SELECT * FROM jobs WHERE employer_url IS NOT NULL AND "
-        f"(state IN ({marks}) OR (? AND state='SKIPPED_LOW_SCORE')) "
+        f"(state IN ({marks}) OR (? AND state IN "
+        "('SKIPPED_LOW_SCORE','DISCOVERED','ANALYZED'))) "
         "ORDER BY COALESCE(score,0) DESC, id",
         (*APPLY_STATES, 1 if args.job_id else 0),
     ).fetchall()
@@ -197,21 +204,34 @@ def _pick_apply_jobs(conn: Any, args: argparse.Namespace) -> list[dict[str, Any]
 
 
 def confirm_on_linkedin(
-    ctx: RunContext, context: Any, conn: Any, job: dict[str, Any], budget: Any, pacer: Any
-) -> tuple[str, str]:
-    """After VERIFIED: open the job on LinkedIn and answer the prompt with Yes. Fail-safe.
+    ctx: RunContext, context: Any, conn: Any, job: dict[str, Any], budget: Any, pacer: Any,
+    li_page: Any = None,
+) -> tuple[str, str]:  # fmt: skip
+    """After VERIFIED: answer LinkedIn's "Did you apply?" with Yes. Fail-safe.
 
-    Returns (status, detail); status 'answered' moves the job to LINKEDIN_UPDATED, anything else
-    leaves it VERIFIED. Costs one LinkedIn page load (counted in the daily budget)."""
-    page = context.new_page()
+    `li_page` is the LinkedIn tab whose Apply button `agent apply` clicked (LinkedIn then shows
+    the prompt when you come back to it); without it a fresh page of the job is opened.
+    Returns (status, detail); 'answered' moves the job to LINKEDIN_UPDATED, anything else leaves
+    it VERIFIED. A page reload costs one LinkedIn page load (daily budget)."""
+    own = li_page is None or li_page.is_closed()
+    page = context.new_page() if own else li_page
+    url = job.get("linkedin_url") or LINKEDIN_JOB_URL.format(job_id=job["linkedin_job_id"])
     try:
-        budget.spend("did-you-apply")
-        pacer.goto(
-            page, job.get("linkedin_url") or LINKEDIN_JOB_URL.format(job_id=job["linkedin_job_id"])
-        )
-        ensure_logged_in(page)
-        pacer.settle(page)
-        res = answer_yes(page)
+        if not own:
+            page.bring_to_front()
+            page.wait_for_timeout(2500)
+            res = answer_yes(page)
+        else:
+            res = None
+        if res is None or res.status == "no_prompt":
+            budget.spend("did-you-apply")
+            if own:
+                pacer.goto(page, url)
+            else:
+                page.reload(wait_until="domcontentloaded")
+            ensure_logged_in(page)
+            pacer.settle(page)
+            res = answer_yes(page)
         ctx.screenshot(page, f"linkedin-{job['linkedin_job_id']}-{res.status}")
         if res.status == "answered":
             transition_job(conn, job["id"], JobState.LINKEDIN_UPDATED, res.detail, ctx.run_id)
@@ -225,10 +245,11 @@ def confirm_on_linkedin(
     except Exception as e:  # noqa: BLE001 - LinkedIn trouble must never undo a verified submission
         return "failed", f"{type(e).__name__}: {short(str(e), 100)}"
     finally:
-        try:
-            page.close()
-        except Exception:  # noqa: BLE001
-            pass
+        if own:
+            try:
+                page.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 # -- the watch ----------------------------------------------------------------------------------
@@ -270,6 +291,40 @@ def _save_evidence(
     return str(path)
 
 
+def _employer_pages(context: Any) -> list[Any]:
+    """Open tabs that are not LinkedIn (a LinkedIn tab may say 'applied' for other reasons)."""
+    out = []
+    for pg in context.pages:
+        try:
+            if not pg.is_closed() and "linkedin.com" not in pg.url:
+                out.append(pg)
+        except Exception:  # noqa: BLE001
+            continue
+    return out
+
+
+def _click_through(
+    ctx: RunContext, context: Any, page: Any, job: dict[str, Any], budget: Any, pacer: Any
+) -> Outcome | None:  # fmt: skip
+    """Click Apply on the LinkedIn job page (so LinkedIn will later show "Did you apply?").
+
+    Same code as `resolve-apply --click`. Returns an Outcome if the job cannot go on (closed,
+    already applied, Easy Apply, no button); None to carry on with the form in a new tab."""
+    res = apply_nav.resolve_apply(
+        context, page, job["linkedin_job_id"], budget, ctx, click=True, pacer=pacer
+    )
+    if res.status == apply_nav.ALREADY_APPLIED:
+        return Outcome("already_applied", JobState.ALREADY_APPLIED, res.detail)
+    if res.status == apply_nav.CLOSED:
+        return Outcome("closed", JobState.SKIPPED_FILTER, f"job closed on LinkedIn: {res.detail}")
+    if res.status in (apply_nav.EASY_APPLY, apply_nav.NO_APPLY_BUTTON):
+        return Outcome("blocked", JobState.BLOCKED, f"LinkedIn: {res.status}: {res.detail}")
+    if res.status != apply_nav.RESOLVED:
+        print(f"  note: Apply click did not reach the employer ({res.detail}); opening the form "
+              "directly: LinkedIn will not show 'Did you apply?'")  # fmt: skip
+    return None
+
+
 def _watch_and_decide(
     ctx: RunContext, context: Any, p: Prepared, job: dict[str, Any], attempt_id: int,
     unanswered: list[str], timeout_min: float,
@@ -285,14 +340,14 @@ def _watch_and_decide(
             print(f"  ... {v.status}: {v.reason}")
 
     res = submission.watch(
-        lambda: list(context.pages), pressed=lambda secs: PRESS(secs), interval=2.0,
+        lambda: _employer_pages(context), pressed=lambda secs: PRESS(secs), interval=2.0,
         max_seconds=timeout_min * 60, check_stop=ctx.check_stop, on_tick=tick,
     )  # fmt: skip
     verdict = res.verdict
     attested: str | None = None
     if verdict is None or verdict.status != "confirmed":
         attested = _ask_attest(verdict, res.ended)
-    page = next((pg for pg in context.pages if not pg.is_closed()), None)
+    page = next(iter(_employer_pages(context)), None)
     detail: dict[str, Any] = {"ended": res.ended, "attested": attested, "unanswered": unanswered}
     if verdict is not None and res.snap is not None:
         detail["page"] = verdict.evidence(res.snap)
@@ -318,6 +373,33 @@ def _blocked_reason(cfg: Config, p: Prepared, consent: list[str], captcha: bool)
     return ""
 
 
+def _fill_and_watch(
+    ctx: RunContext, context: Any, tab: Any, job: dict[str, Any], aid: int, url: str, host: str,
+    profile: Any, bank: Any, args: argparse.Namespace, country_arg: str | None, cfg: Config,
+    pacer: Any, i: int, detail: dict[str, Any],
+) -> Outcome:  # fmt: skip
+    """Open the form in `tab`, fill it, then watch for your submit. Fills `detail`."""
+    p = _prepare_form(ctx, tab, job, url, host, profile, bank, args, country_arg, pacer, i)
+    if p.a.kind != "application_form":
+        return Outcome("blocked", JobState.BLOCKED,
+                       f"the page is '{p.a.kind}', not an application form")  # fmt: skip
+    _record_form(ctx, job, host, p)
+    unanswered, consent = required_gaps(p)
+    captcha = has_captcha(p.work)
+    if captcha and cfg.mode != "automatic":
+        print("\n  A CAPTCHA is on this form: solve it yourself (never bypassed).")
+    if consent and cfg.mode != "automatic":
+        print(f"\n  {len(consent)} consent/legal box(es) are left for you to tick: "
+              + "; ".join(clip(c, 50) for c in consent[:4]))  # fmt: skip
+    blocked = _blocked_reason(cfg, p, consent, captcha)
+    if blocked:
+        return Outcome("blocked", JobState.BLOCKED, blocked)
+    oc, d, evidence = _watch_and_decide(ctx, context, p, job, aid, unanswered, args.timeout)
+    detail.update(d)
+    detail["_evidence"] = evidence
+    return oc
+
+
 def _attempt_one(
     ctx: RunContext, context: Any, page: Any, job: dict[str, Any], i: int, total: int,
     profile: Any, bank: Any, args: argparse.Namespace, country_arg: str | None, cfg: Config,
@@ -336,27 +418,36 @@ def _attempt_one(
     oc: Outcome
     detail: dict[str, Any] = {}
     evidence: str | None = None
+    li_tab = None
+    work_tab = page
+    use_li = not args.no_linkedin and not job["linkedin_job_id"].startswith(joblink.EXT_PREFIX)
     try:
-        p = _prepare_form(ctx, page, job, url, host, profile, bank, args, country_arg, pacer, i)
-        if p.a.kind != "application_form":
-            oc = Outcome("blocked", JobState.BLOCKED,
-                         f"the page is '{p.a.kind}', not an application form")  # fmt: skip
+        pre: Outcome | None = None
+        if use_li:
+            pre = _click_through(ctx, context, page, job, budget, pacer)
+            li_tab, work_tab = page, context.new_page()
+        if pre is not None:
+            oc = pre
+            detail["linkedin_click"] = pre.reason
         else:
-            _record_form(ctx, job, host, p)
-            unanswered, consent = required_gaps(p)
-            captcha = has_captcha(p.work)
-            if captcha and cfg.mode != "automatic":
-                print("\n  A CAPTCHA is on this form: solve it yourself (never bypassed).")
-            if consent and cfg.mode != "automatic":
-                print(f"\n  {len(consent)} consent/legal box(es) are left for you to tick: "
-                      + "; ".join(clip(c, 50) for c in consent[:4]))  # fmt: skip
-            blocked = _blocked_reason(cfg, p, consent, captcha)
-            if blocked:
-                oc = Outcome("blocked", JobState.BLOCKED, blocked)
-            else:
-                oc, detail, evidence = _watch_and_decide(
-                    ctx, context, p, job, aid, unanswered, args.timeout
-                )
+            oc = _fill_and_watch(
+                ctx,
+                context,
+                work_tab,
+                job,
+                aid,
+                url,
+                host,
+                profile,
+                bank,
+                args,
+                country_arg,
+                cfg,
+                pacer,
+                i,
+                detail,
+            )
+            evidence = detail.pop("_evidence", None)
         detail.setdefault("host", host)
     except StopRequested:
         stop = Outcome("stopped", None, "stopped: STOP file present")
@@ -379,8 +470,8 @@ def _attempt_one(
     state = finish_job(conn, job, ctx.run_id, aid, oc, detail, evidence)
     print(f"\n  RESULT: {oc.outcome.upper().replace('_', ' ')}  ->  job state {state}")
     print(f"          {oc.reason}")
-    if oc.outcome == "verified" and not args.no_linkedin:
-        status, why = confirm_on_linkedin(ctx, context, conn, job, budget, pacer)
+    if oc.outcome == "verified" and use_li:
+        status, why = confirm_on_linkedin(ctx, context, conn, job, budget, pacer, li_tab)
         detail["linkedin"] = {"status": status, "detail": why}
         repo.finish_attempt(conn, aid, oc.outcome, oc.reason, detail, evidence)
         if status == "answered":
@@ -388,7 +479,53 @@ def _attempt_one(
         print(f"  LinkedIn: {why}")
         if status != "answered":
             print("            the job stays VERIFIED; retry later with: agent linkedin-confirm")
+    if work_tab is not page:
+        try:
+            work_tab.close()
+        except Exception:  # noqa: BLE001
+            pass
     return [str(i), job["linkedin_job_id"], host[:30], oc.outcome, state, clip(oc.reason, 40)]
+
+
+def _add_links(ctx: RunContext, links: list[str]) -> list[str] | None:
+    """Add jobs from links. Returns the ids that can be applied to now (employer links), or None
+    if any link is unusable (nothing is added in that case)."""
+    assert ctx.conn is not None
+    parsed = [(raw, joblink.parse_link(raw)) for raw in links]
+    bad = [raw for raw, link in parsed if link is None]
+    if bad:
+        print("ERROR: not a job link I can use (need a LinkedIn /jobs/view/ID link or an "
+              "employer http(s) link): " + "; ".join(clip(b, 70) for b in bad)
+              + ". Nothing was added.", file=sys.stderr)  # fmt: skip
+        return None
+    ready: list[str] = []
+    rows: list[list[str]] = []
+    for _raw, link in parsed:
+        assert link is not None
+        _jid, created = joblink.add_link(ctx.conn, link, ctx.run_id)
+        state = ctx.conn.execute("SELECT state FROM jobs WHERE linkedin_job_id=?",
+                                 (link.job_id,)).fetchone()["state"]  # fmt: skip
+        rows.append([link.job_id, link.kind, "added" if created else "already known", state,
+                     clip(link.url.split("?")[0], 56)])  # fmt: skip
+        if link.kind == "employer":
+            ready.append(link.job_id)
+    print(table(["job", "kind", "result", "state", "link"], rows, left=True))
+    if any(r[1] == "linkedin" for r in rows):
+        print(
+            "  LinkedIn links: find the employer form with `agent resolve-apply --click`, then "
+            "`agent apply --job-id ID`."
+        )
+    return ready
+
+
+def cmd_add_job(args: argparse.Namespace) -> int:
+    """Add jobs from links without applying (no browser)."""
+    paths = get_paths()
+
+    def body(ctx: RunContext) -> int:
+        return EXIT_OK if _add_links(ctx, args.links) is not None else EXIT_ERROR
+
+    return guarded(paths, "add-job", body)
 
 
 def cmd_apply(args: argparse.Namespace) -> int:
@@ -396,8 +533,8 @@ def cmd_apply(args: argparse.Namespace) -> int:
     country_arg, ok = _country(args.country)
     if not ok:
         return EXIT_ERROR
-    if not (args.job_id or args.ats):
-        print("ERROR: choose what to apply to: --job-id ID [ID...] | --ats greenhouse",
+    if not (args.job_id or args.ats or args.url):
+        print("ERROR: choose what to apply to: --job-id ID [ID...] | --url LINK | --ats greenhouse",
               file=sys.stderr)  # fmt: skip
         return EXIT_ERROR
     loaded = _load_inputs(paths)
@@ -416,14 +553,29 @@ def cmd_apply(args: argparse.Namespace) -> int:
         stale = repo.close_stale_attempts(ctx.conn)
         if stale:
             print(f"(closed {stale} attempt(s) left open by an earlier run that did not finish)")
+        if args.url:
+            ids = _add_links(ctx, args.url)
+            if ids is None:
+                return EXIT_ERROR
+            args.job_id = [*(args.job_id or []), *ids]
+            if not args.job_id:
+                return EXIT_OK  # only LinkedIn links were given: they were added, nothing to open
         jobs = _pick_apply_jobs(ctx.conn, args)
         if args.job_id:
             known = {j["linkedin_job_id"] for j in jobs}
             unknown = [x for x in args.job_id if x not in known]
             if unknown:
-                print("ERROR: not applicable (no employer link, already submitted, or not "
-                      f"ready): {', '.join(unknown)}. See: agent jobs. Nothing was run.",
-                      file=sys.stderr)  # fmt: skip
+                for x in unknown:
+                    r = ctx.conn.execute(
+                        "SELECT state, employer_url FROM jobs WHERE linkedin_job_id=?", (x,)
+                    ).fetchone()
+                    if r is None:
+                        why = "no such job (see: agent jobs)"
+                    elif not r["employer_url"]:
+                        why = f"state {r['state']}, no employer link yet (agent resolve-apply)"
+                    else:
+                        why = f"state {r['state']} cannot be applied to"
+                    print(f"ERROR: job {x}: {why}. Nothing was run.", file=sys.stderr)
                 return EXIT_ERROR
         if not jobs:
             print("APPLY: no job to apply to (need READY jobs with an employer link; "
@@ -538,6 +690,13 @@ def add_parsers(sub: Any) -> None:
     )
     ap.add_argument("--job-id", nargs="+", metavar="ID", help="LinkedIn job ids")
     ap.add_argument("--ats", choices=["greenhouse"], help="pick READY jobs on this ATS")
+    ap.add_argument(
+        "--url",
+        nargs="+",
+        metavar="LINK",
+        help="add a job from a link (employer form, or LinkedIn job) and apply to it; "
+        "employer links never touch LinkedIn",
+    )
     ap.add_argument("--limit", type=int, default=1)
     ap.add_argument("--country", help="override the job country used for per-country answers")
     ap.add_argument("--any-host", action="store_true", help="fill on a site without an adapter")
@@ -564,6 +723,10 @@ def add_parsers(sub: Any) -> None:
     )
     ap.add_argument("--slow", action="store_true")
     ap.set_defaults(fn=cmd_apply)
+
+    aj = sub.add_parser("add-job", help="add jobs from links (LinkedIn job or employer form)")
+    aj.add_argument("links", nargs="+", metavar="LINK")
+    aj.set_defaults(fn=cmd_add_job)
 
     ls = sub.add_parser("applications", help="every apply attempt with its outcome and reason")
     ls.add_argument("--job-id", help="only this LinkedIn job id")

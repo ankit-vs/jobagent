@@ -21,6 +21,9 @@ class Adapter:
         """The Page or Frame that holds the application form."""
         return page
 
+    def wait_for_form(self, page: Any, seconds: float = 15.0) -> None:
+        """Give an embedded form (iframe) time to load. Default: nothing to wait for."""
+
     def open_apply_form(self, page: Any) -> Any:
         """On a job-details page, click the 'Apply' link ONCE to reach the form (not a submit).
 
