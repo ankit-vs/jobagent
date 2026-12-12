@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3 - closed jobs, saved-tab detection, jobs from links
+- FIX a job LinkedIn shows as closed ("no longer accepting applications") now ends as SKIPPED_FILTER with the reason (it used to stay BLOCKED and be retried). New transitions IN_PROGRESS/BLOCKED -> SKIPPED_FILTER. `agent apply` reports it as outcome `closed`.
+- FIX `agent saved-jobs` said "could not find the 'Saved' tab (tabs seen: [])". The tab matcher needed "Saved · 12"; it now also accepts "Saved 12", "Saved" alone and other separators. If it still fails, run `agent snapshot saved` and send the output.
+- NEW `agent add-job LINK [LINK...]` adds jobs without applying. A LinkedIn job link (`/jobs/view/ID`) becomes a DISCOVERED job with the real LinkedIn id (the Saved scan will not duplicate it). An employer link (for example a Greenhouse board URL) becomes a READY job with id `ext-<hash>`; tracking parameters are removed and the same link is never added twice.
+- NEW `agent apply --url LINK [LINK...]` adds and applies in one step. Employer links never touch LinkedIn (no click, no "Did you apply?").
+
 ## 0.9.2 - `agent apply` opens the form through LinkedIn's Apply button
 - CHANGE `agent apply` now clicks Apply on the LinkedIn job page (the same code as `resolve-apply --click`), so LinkedIn registers the click and shows "Did you apply?" afterwards. The form is filled in a new tab; the LinkedIn tab stays open. After VERIFIED the agent brings that tab forward and answers Yes (reloading it once if the prompt is not showing yet). LinkedIn tabs are ignored when watching for the confirmation.
 - NEW `--no-linkedin` skips all of it: the employer form opens directly (saves the extra click and about two page loads per job), and LinkedIn is not answered. Job closed / already applied / Easy Apply / no Apply button on LinkedIn stop the attempt before any form is opened (already applied -> ALREADY_APPLIED, the others BLOCKED with the reason).

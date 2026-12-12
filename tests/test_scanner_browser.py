@@ -456,3 +456,13 @@ def test_lazy_job_fetcher_reads_jd_closed_and_respects_budget(server, pg, home, 
         f.close()
         used = ctx.conn.execute("SELECT COUNT(*) FROM page_loads").fetchone()[0]
         assert used == 2
+
+
+def test_tabs_without_a_dot_separator_are_still_found(server, pg, home):
+    # LinkedIn may render the pills as "Saved 12" (no middle dot); seen as 'tabs seen: []' live
+    html = sp.linkedin_like_page("Saved", 12)
+    PAGES["/jobs-tracker/"] = html.replace("Saved · 12", "Saved 12").replace(
+        "Saved · 12", "Saved 12"
+    )
+    res = scan(pg[1], home, server, "/jobs-tracker/")
+    assert len(res.jobs) == 12 and res.complete

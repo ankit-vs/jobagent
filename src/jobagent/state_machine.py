@@ -62,11 +62,12 @@ ALLOWED: dict[JobState, frozenset[JobState]] = {
             S.BLOCKED,
             S.FAILED,
             S.ALREADY_APPLIED,
+            S.SKIPPED_FILTER,  # the job turned out to be closed (D-25)
         }
     ),
     S.AWAITING_APPROVAL: frozenset({S.SUBMITTED, S.PENDING_INFORMATION, S.BLOCKED, S.FAILED}),
     S.PENDING_INFORMATION: frozenset({S.IN_PROGRESS, S.BLOCKED, S.FAILED}),
-    S.BLOCKED: frozenset({S.IN_PROGRESS, S.READY, S.FAILED}),
+    S.BLOCKED: frozenset({S.IN_PROGRESS, S.READY, S.FAILED, S.SKIPPED_FILTER}),
     S.FAILED: frozenset({S.READY}),  # retry (attempt cap enforced from M5)
     S.SUBMITTED: frozenset({S.VERIFIED, S.SUBMITTED_UNVERIFIED}),
     # never retried automatically; human resolution path arrives with the review queue (M4)

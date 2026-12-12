@@ -404,7 +404,7 @@ def test_click_through_outcomes(monkeypatch):
 
     for status, want in [
         (apply_nav.ALREADY_APPLIED, "already_applied"),
-        (apply_nav.CLOSED, "blocked"),
+        (apply_nav.CLOSED, "closed"),
         (apply_nav.EASY_APPLY, "blocked"),
         (apply_nav.NO_APPLY_BUTTON, "blocked"),
     ]:
@@ -427,3 +427,64 @@ def test_watch_ignores_linkedin_tabs():
 
     ctx = SimpleNamespace(pages=[P("https://www.linkedin.com/jobs/view/1/"), P("https://x.com/a")])
     assert [p.url for p in cli_apply._employer_pages(ctx)] == ["https://x.com/a"]
+
+
+# -- jobs from links (v0.9.3) -------------------------------------------------------------------
+
+
+def test_parse_link_kinds():
+    from jobagent import joblink
+
+    a = joblink.parse_link("https://job-boards.greenhouse.io/togetherai/jobs/5309323007")
+    assert a and a.kind == "employer" and a.job_id.startswith("ext-")
+    b = joblink.parse_link(
+        "https://job-boards.greenhouse.io/togetherai/jobs/5309323007?utm_source=x#app"
+    )
+    assert b and b.job_id == a.job_id and "utm" not in b.url and "#" not in b.url
+    li = joblink.parse_link("https://www.linkedin.com/jobs/view/4487411540/?refId=abc")
+    assert li and (li.kind, li.job_id) == ("linkedin", "4487411540")
+    li2 = joblink.parse_link(
+        "https://www.linkedin.com/jobs/view/applied-ai-engineer-at-x-4487411540"
+    )
+    assert li2 and li2.job_id == "4487411540"
+    li3 = joblink.parse_link("https://www.linkedin.com/jobs/collections/?currentJobId=4487411540")
+    assert li3 and li3.job_id == "4487411540"
+    assert joblink.parse_link("https://www.linkedin.com/feed/") is None
+    assert joblink.parse_link("not a link") is None
+    assert joblink.parse_link("ftp://x.com/a") is None
+
+
+def test_add_link_is_idempotent_and_employer_jobs_are_ready(conn):
+    from jobagent import joblink
+
+    link = joblink.parse_link("https://job-boards.greenhouse.io/togetherai/jobs/5309323007")
+    jid, created = joblink.add_link(conn, link)
+    assert created
+    row = conn.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone()
+    assert row["state"] == "READY" and row["ats"] == "greenhouse" and row["company"] == "togetherai"
+    assert joblink.add_link(conn, link) == (jid, False)
+    assert conn.execute("SELECT COUNT(*) c FROM jobs").fetchone()["c"] == 1
+    li = joblink.parse_link("https://www.linkedin.com/jobs/view/4487411540/")
+    jid2, c2 = joblink.add_link(conn, li)
+    assert (
+        c2
+        and conn.execute("SELECT state FROM jobs WHERE id=?", (jid2,)).fetchone()[0] == "DISCOVERED"
+    )
+
+
+def test_add_links_rejects_bad_input_and_adds_nothing(conn, home, capsys):
+    from jobagent.runctx import RunContext
+
+    with RunContext(home, "t") as ctx:
+        assert (
+            cli_apply._add_links(ctx, ["https://boards.greenhouse.io/a/jobs/1", "nonsense"]) is None
+        )
+    assert conn.execute("SELECT COUNT(*) c FROM jobs").fetchone()["c"] == 0
+    assert "Nothing was added" in capsys.readouterr().err
+
+
+def test_closed_job_ends_as_skipped_filter(conn):
+    oc = cli_apply.Outcome("closed", JobState.SKIPPED_FILTER, "job closed on LinkedIn")
+    state, att, _ = _run_job(conn, oc)
+    assert state == "SKIPPED_FILTER" and att["outcome"] == "closed"
+    assert cli_apply._pick_apply_jobs(conn, SimpleNamespace(job_id=None, ats=None, limit=5)) == []

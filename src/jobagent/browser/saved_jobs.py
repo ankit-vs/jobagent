@@ -68,7 +68,7 @@ TABS_JS = r"""
 (sel) => {
   // LinkedIn's tracker tabs are plain elements (no role=tab, not a/button), so scan every element
   // and pick the innermost one whose whole text is a tab label ("Saved · 102", "Archived", ...).
-  const LABEL = /^(Saved|In Progress|Applied|Interview)\s*[\u00b7\u2022.]\s*\d[\d,]*$|^Archived(\s*[\u00b7\u2022.]\s*\d[\d,]*)?$/i;
+  const LABEL = /^(Saved|In Progress|Applied|Interview|Archived)(\s*[·•.|:-]?\s*\d[\d,]*)?$/i;
   const norm = (el) => (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ');
   const found = [];
   document.querySelectorAll('body *').forEach(el => {
