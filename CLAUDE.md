@@ -12,7 +12,8 @@ is answered Yes only for VERIFIED jobs. Auto-submit is not built; don't add it u
 **Read first when relevant:** `docs/STANDARDS.md` (design and coding standards, the review rubric),
 `docs/DECISIONS.md` (every D-xx cited in code comments), `docs/RELEASE.md` (release format),
 `docs/ARCHITECTURE.md` (extension recipes). Guardrails live in `.claude/` (permissions, hooks,
-slash commands `/release`, `/verify-guide`, `/review`, `/close-version`, subagent `reviewer`).
+slash commands `/release`, `/verify-guide`, `/review`, `/review-pr`, `/address-review`,
+`/close-version`, subagent `reviewer`).
 Ask before building: if scope, architecture or business logic is unclear, ask the user and discuss
 the options instead of guessing. Never delete or move files without asking first.
 
@@ -21,6 +22,7 @@ the options instead of guessing. Never delete or move files without asking first
 ```bash
 source .venv/bin/activate          # venv already exists; else: python3.12 -m venv .venv && pip install -e '.[dev]'
 bash scripts/check.sh              # quality gate: ruff check, ruff format --check, mypy, import contract, pytest. Run before finishing.
+bash scripts/setup_dev.sh          # once per clone: venv, dev install, git pre-commit hook, local blocklist template
 python scripts/scan_personal.py    # personal-data and secret scan (CI runs it too); see Personal data
 pytest tests/test_m3_engine.py -k some_name     # single test file / test
 JOBAGENT_BROWSER_TESTS=1 pytest tests/test_scanner_browser.py tests/test_m3_browser.py  # headless Chrome on synthetic pages (~3 min)
@@ -90,9 +92,9 @@ docs or `*.example.*` files, and never read from or write to the real `~/.job-ag
 `test_answer.txt` in the repo root is a stray personal text file, not a fixture.
 
 `scripts/scan_personal.py` blocks forbidden file types, emails and phones outside a dummy allow-list,
-secret shapes and your own terms from a local-only `~/.job-agent/blocklist.txt` (real name, email,
-phone; never commit it). It runs in CI, as a Claude hook before `git commit` / `git push`, and as a
-git hook: enable once per clone with `git config core.hooksPath scripts/githooks`.
+secret shapes and your own terms from an optional local-only `~/.job-agent/blocklist.txt` (your name or
+other words no pattern can know; never commit it). Emails, phone numbers and keys are caught without it. It runs in CI, as a Claude hook before `git commit` / `git push`, and as a
+git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scripts/githooks`).
 
 ## Git and releases
 

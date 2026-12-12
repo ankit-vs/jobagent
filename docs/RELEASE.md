@@ -51,6 +51,11 @@ two chats may push to one branch. Fast-forward or rebase; never force-push.
 Move that milestone's entries from `CHANGELOG.md` to `docs/changelog/mN.md`, fold the as-built notes
 into the spec (project `plan/01`), then run `/review audit` before starting the next milestone.
 
+## Review
+Before asking the user to verify: `/review` in the development chat. For an independent review:
+`/review-pr N` in a separate chat, the user edits the comments, then `/address-review N` in the
+development chat. The ruleset on `main` requires every conversation to be resolved before merging.
+
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and
 `python scripts/scan_personal.py`. Review the diff for personal data: this repo is public. Run

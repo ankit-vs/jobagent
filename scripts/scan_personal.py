@@ -37,8 +37,10 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "noreply.github.com")
 # Dummy values already used by tests and examples (exact matches only).
 ALLOWED_EMAILS = {"a@b.co", "jane@x.com", "me@x.com", "python@3.12"}
-ALLOWED_PHONE_DIGITS = {"919876543210", "911234567890"}
+ALLOWED_PHONE_DIGITS = {"919876543210", "911234567890", "9876543210", "1234567890"}
 PHONE = re.compile(r"(?<![\w+])\+\d{1,3}[ -]?\(?\d{2,5}\)?[ -]?\d{3,5}[ -]?\d{3,5}(?!\d)")
+# Local Indian mobile format without a "+": 10 digits starting 6-9, optionally written 5 + 5.
+LOCAL_PHONE = re.compile(r"(?<![\w.+-])(?:0|91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?![\w-])")
 SECRETS = (
     ("api key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("api key", re.compile(r"\bsk-[A-Za-z0-9]{20,}")),
@@ -82,7 +84,7 @@ def scan_line(line: str, terms: list[str]) -> list[str]:
             found.append(f"email {mask(addr)}")
     found += [
         f"phone {mask(m.group())}"
-        for m in PHONE.finditer(line)
+        for m in (*PHONE.finditer(line), *LOCAL_PHONE.finditer(line))
         if re.sub(r"\D", "", m.group()) not in ALLOWED_PHONE_DIGITS
     ]
     found += [f"{kind} {mask(m.group())}" for kind, rx in SECRETS for m in rx.finditer(line)]
