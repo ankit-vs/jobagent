@@ -26,9 +26,8 @@ SKIP_AUTO = 0.90
 SKIP_ASK = 0.65
 
 BUILTIN = [
-    "website", "personal website", "portfolio", "portfolio url", "portfolio link", "github",
-    "github url", "github profile", "linkedin", "linkedin profile", "linkedin url", "twitter",
-    "twitter url", "x profile", "other website", "blog", "pronouns", "preferred pronouns",
+    "website", "personal website", "portfolio", "portfolio url", "portfolio link",
+    "other website", "blog", "pronouns", "preferred pronouns",
     "how did you hear about us", "how did you hear about this job", "referral", "referred by",
     "employee referral", "address", "street address", "address line 2", "zip code",
     "postal code", "additional information", "anything else we should know",

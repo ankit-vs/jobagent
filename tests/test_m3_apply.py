@@ -175,7 +175,8 @@ def test_skip_rules():
     assert skiplist.decide("Website", False, ph).action == "skip"
     assert skiplist.decide("Personal website or portfolio URL", False, ph).action == "skip"
     assert skiplist.decide("Website", True, ph).action == "ask"  # required: never silent
-    assert skiplist.decide("LinkedIn Profile", False, ph).action == "skip"
+    assert skiplist.decide("LinkedIn Profile", False, ph).action == "draft"  # you can answer it
+    assert skiplist.decide("GitHub", False, ph).action == "draft"
     assert skiplist.decide("Describe your experience with LLM agents", False, ph).action == "draft"
     assert skiplist.decide("Why do you want to work here?", True, ph).action == "draft"
 
@@ -356,3 +357,40 @@ def test_preferred_first_name_is_saved_to_profile(home, monkeypatch):
     assert _save_profile_text(it, "Ankit")
     assert load_profile(home).identity.preferred_first_name == "Ankit"
     assert not _save_profile_text(it, "  ")
+
+
+def test_explicit_job_id_can_start_from_discovered(conn):
+    from jobagent import db
+
+    jid = db.add_job(conn, "J9", title="t", company="c", employer_url="https://x.com/a")
+    job = dict(conn.execute("SELECT * FROM jobs WHERE id=?", (jid,)).fetchone())
+    assert job["state"] == "DISCOVERED"
+    assert "not ready" in cli_apply.enter_attempt(conn, job, None, False)
+    assert cli_apply.enter_attempt(conn, job, None, True) is None
+    assert conn.execute("SELECT state FROM jobs WHERE id=?", (jid,)).fetchone()["state"] == (
+        "IN_PROGRESS"
+    )
+
+
+def test_learn_does_not_flag_dropdowns_as_changed_answers():
+    from jobagent.cli_interactive import _offer_updates
+    from jobagent.engine.executor import FieldResult
+    from jobagent.engine.fields import Field
+
+    f = Field(ord=1, type="select", label="Do you have experience with APIs?")
+    r = FieldResult(
+        f.fid,
+        1,
+        f.label,
+        "select",
+        False,
+        None,
+        "rule",
+        1.0,
+        "fill",
+        "answer_bank:q:abcdef0123",
+        True,
+        "verified",
+    )
+    bank = SimpleNamespace(get=lambda k: {"value": "yes i have experience with apis"})
+    assert _offer_updates([f], {1: "Yes"}, [r], bank) == 0

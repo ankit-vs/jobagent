@@ -138,7 +138,10 @@ def enter_attempt(conn: Any, job: dict[str, Any], run_id: str, explicit: bool) -
         if state == "FAILED":
             transition_job(conn, jid, JobState.READY, "retry requested: agent apply", run_id)
             state = "READY"
-        if state == "SKIPPED_LOW_SCORE" and explicit:
+        if explicit and state == "DISCOVERED":
+            transition_job(conn, jid, JobState.ANALYZED, "you chose this job explicitly", run_id)
+            state = "ANALYZED"
+        if explicit and state in ("ANALYZED", "SKIPPED_LOW_SCORE"):
             transition_job(conn, jid, JobState.READY, "you chose this job explicitly", run_id)
             state = "READY"
         if state not in ("READY", "PENDING_INFORMATION", "BLOCKED"):
@@ -173,7 +176,8 @@ def _pick_apply_jobs(conn: Any, args: argparse.Namespace) -> list[dict[str, Any]
     marks = ",".join("?" * len(APPLY_STATES))
     rows = conn.execute(
         f"SELECT * FROM jobs WHERE employer_url IS NOT NULL AND "
-        f"(state IN ({marks}) OR (? AND state='SKIPPED_LOW_SCORE')) "
+        f"(state IN ({marks}) OR (? AND state IN "
+        "('SKIPPED_LOW_SCORE','DISCOVERED','ANALYZED'))) "
         "ORDER BY COALESCE(score,0) DESC, id",
         (*APPLY_STATES, 1 if args.job_id else 0),
     ).fetchall()
@@ -421,9 +425,17 @@ def cmd_apply(args: argparse.Namespace) -> int:
             known = {j["linkedin_job_id"] for j in jobs}
             unknown = [x for x in args.job_id if x not in known]
             if unknown:
-                print("ERROR: not applicable (no employer link, already submitted, or not "
-                      f"ready): {', '.join(unknown)}. See: agent jobs. Nothing was run.",
-                      file=sys.stderr)  # fmt: skip
+                for x in unknown:
+                    r = ctx.conn.execute(
+                        "SELECT state, employer_url FROM jobs WHERE linkedin_job_id=?", (x,)
+                    ).fetchone()
+                    if r is None:
+                        why = "no such job (see: agent jobs)"
+                    elif not r["employer_url"]:
+                        why = f"state {r['state']}, no employer link yet (agent resolve-apply)"
+                    else:
+                        why = f"state {r['state']} cannot be applied to"
+                    print(f"ERROR: job {x}: {why}. Nothing was run.", file=sys.stderr)
                 return EXIT_ERROR
         if not jobs:
             print("APPLY: no job to apply to (need READY jobs with an employer link; "
