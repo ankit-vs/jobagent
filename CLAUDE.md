@@ -11,7 +11,8 @@ is answered Yes only for VERIFIED jobs. Auto-submit is not built; don't add it u
 
 **Read first when relevant:** `docs/STANDARDS.md` (design and coding standards, the review rubric),
 `docs/DECISIONS.md` (every D-xx cited in code comments), `docs/RELEASE.md` (release format),
-`docs/ARCHITECTURE.md` (extension recipes). Guardrails live in `.claude/` (permissions, hooks,
+`docs/ARCHITECTURE.md` (repo map, extension recipes), `docs/SCHEMA.md` (generated: DB tables, states,
+CLI commands, config and profile models, module map; regenerate with `python scripts/gen_schema_doc.py`). Guardrails live in `.claude/` (permissions, hooks,
 slash commands `/release`, `/verify-guide`, `/review`, `/review-pr`, `/address-review`,
 `/close-version`, subagent `reviewer`).
 Ask before building: if scope, architecture or business logic is unclear, ask the user and discuss

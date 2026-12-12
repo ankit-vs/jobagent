@@ -33,6 +33,7 @@ two chats may push to one branch. Fast-forward or rebase; never force-push.
 | `docs/ARCHITECTURE.md` | new module or extension point |
 | `docs/DECISIONS.md` | a new design decision (new D-xx); the only decision record |
 | `docs/STANDARDS.md` | a coding or design standard changes |
+| `docs/SCHEMA.md` | regenerate with `python scripts/gen_schema_doc.py` after a migration, state, command or model change (a test enforces it) |
 | `*.example.*` | config or profile schema change (add a migration that keeps data) |
 | `pyproject.toml` | dependency change |
 | `.gitignore` | new local or personal file type |
