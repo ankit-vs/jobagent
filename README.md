@@ -10,7 +10,7 @@ bash scripts/setup_dev.sh --no-venv   # developers: enable the git hook that blo
 agent init      # creates ~/.job-agent, config.json, database
 agent doctor
 ```
-Or in one step for a fresh clone: `bash scripts/setup_dev.sh` (venv, dev install, git hook, blocklist template).
+Or in one step for a fresh clone: `bash scripts/setup_dev.sh` (needs Python 3.12 or newer; creates the venv, installs, enables the git hook, creates the blocklist template), then `source .venv/bin/activate && agent init && agent doctor`.
 
 ## Commands
 | Command | Purpose |
