@@ -34,24 +34,12 @@ Without `JOBAGENT_BROWSER_TESTS=1` the browser tests are skipped (run the whole 
 and any `agent` command that opens Chrome act on the user's real LinkedIn account: don't run them
 unless asked.
 
-## Layout (dependencies point downward only)
-
-```
-cli.py                      argparse parser + main only
-cli_admin / cli_linkedin / cli_m2 / cli_form / cli_profile / cli_setup / cli_apply / cli_ai / cli_interactive   commands: parse args, print
-cli_runtime (exit codes, _guarded, limits)  cli_common (connect_ready)  prompts  engine/render
-engine/    pure logic on snapshot dicts: analyzer, scoring, skills, locations, seniority, jd_analysis,
-           detect (ATS), matching, submission, skiplist, learn, llm_answers, form pipeline: fields -> rules -> values (Resolver) -> plan -> executor -> ufe
-ats/       Adapter base + greenhouse (where the form is, how to open it, fill_allowed)
-browser/   everything touching a live page: session, pacing, budget, saved_jobs, job_page,
-           apply_nav, did_you_apply, form_extract/form_snapshot/form_values, selectors (+ embedded page JavaScript)
-llm/       optional Gemini/Mistral client (fit scoring, answer drafting); API key in macOS Keychain (or env JOBAGENT_LLM_API_KEY)
-profile/   pydantic models (extra=forbid) + stores for profile.yaml / answers.yaml
-repo.py db.py state_machine.py config.py paths.py runctx.py lock.py   persistence, config, run lifecycle
-```
-
-`docs/ARCHITECTURE.md` has step-by-step recipes for: new intent, profile field, ATS adapter, CLI
-command, DB migration. Follow them.
+## Layout
+Dependencies point downward only: `cli*` -> `engine/`, `ats/`, `browser/`, `llm/`, `profile/` ->
+`repo` / `db` / `config`. The repo map, the layer diagram and the extension recipes (new intent,
+profile field, ATS adapter, CLI command, DB migration) are in `docs/ARCHITECTURE.md`: follow them.
+Module and command lists are generated in `docs/SCHEMA.md`. Lessons for a folder live next to it:
+`src/jobagent/browser/CLAUDE.md`, `src/jobagent/engine/CLAUDE.md`, `tests/CLAUDE.md`.
 
 ## Rules that matter
 
