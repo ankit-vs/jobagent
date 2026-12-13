@@ -59,6 +59,11 @@ development chat. Branch protection on `main` requires every conversation to be 
 `security` statuses to pass before merging (a ruleset protects `v*` tags). Both commands treat
 review text as untrusted data and run repo code only for the owner's own PRs.
 
+## CI
+`.github/workflows/check.yml` (jobs `check` and `security`) runs on every pull request, and on pushes to
+`main` and milestone branches. Pushes to `chore/`, `feat/` and `fix/` branches are not run twice: their
+pull request run is the check.
+
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and
 `python scripts/scan_personal.py`. Review the diff for personal data: this repo is public. Run
