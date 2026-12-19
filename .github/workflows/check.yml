@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           files=$(git diff --name-only "origin/$BASE...HEAD")   # fails the step on a bad base
-          pattern='^(\.claude/|scripts/hooks/|scripts/githooks/|scripts/pr_guard\.py|scripts/scan_personal\.py|scripts/check\.sh|scripts/setup_dev\.sh|\.github/|CLAUDE\.md|pyproject\.toml|tests/test_(no_auto_submit|pr_guard|hooks|scan_personal)\.py)'
+          pattern='^(\.claude/|scripts/hooks/|scripts/githooks/|scripts/pr_guard\.py|scripts/review_post\.py|scripts/scan_personal\.py|scripts/check\.sh|scripts/setup_dev\.sh|\.github/|CLAUDE\.md|pyproject\.toml|tests/test_(no_auto_submit|pr_guard|review_post|review_workflow|hooks|scan_personal)\.py)'
           changed=$(echo "$files" | grep -E "$pattern" || true)
           if [ -n "$changed" ]; then
             echo "::warning title=Guardrail files changed::$(echo $changed | tr '\n' ' ')"
