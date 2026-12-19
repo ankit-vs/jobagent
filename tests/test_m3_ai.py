@@ -24,7 +24,18 @@ from jobagent.engine.llm_answers import (
 )
 from jobagent.llm.client import LLMError
 from jobagent.paths import Paths
-from jobagent.profile.models import Employment, Identity, Pay, Profile, Project
+from jobagent.profile.models import (
+    CountryTerms,
+    Education,
+    Employment,
+    Identity,
+    Links,
+    Pay,
+    Profile,
+    Project,
+    Residence,
+    ResumeVariant,
+)
 from jobagent.profile.store import AnswerBank, load_profile, save_profile
 
 
@@ -81,26 +92,84 @@ def test_prompt_never_contains_contact_pay_or_identity() -> None:
     assert "Ledger" in t and "cut cost 30%" in t and "Built billing APIs" in t
 
 
-def test_prompt_carries_none_of_the_forbidden_profile_fields() -> None:
-    """Every field the rules keep away from the LLM, filled with a canary, must not appear."""
-    from jobagent.profile.models import CountryTerms, Links, Residence
+class Recorder:
+    """Records everything that would leave the machine (system prompt and prompt)."""
 
-    p = prof()
-    p.identity.preferred_first_name = "Canarypref"
-    p.residence = Residence(city="Canarycity", region="Canaryregion", country="India")
-    p.links = Links(
-        linkedin="https://www.linkedin.com/in/canary-li",
-        github="https://github.com/canary-gh",
-        portfolio="https://canary-pf.example.org/x",
-    )
-    p.work_auth = {"India": CountryTerms(authorized=True, needs_sponsorship=False)}
-    p.eeo = {"gender": "Canaryeeo"}
-    p.notice_period_days = 424242
-    p.earliest_start = "Canarystart"
+    provider, model = "fake", "m"
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    def generate_json(self, system: str, prompt: str) -> str:
+        self.sent += [system, prompt]
+        return '{"answers": [], "questions": []}'
+
+
+# One sample per Profile field. Fields that may reach the LLM change what is sent; every other
+# field must change NOTHING (an allowed list, not a list of known-bad fields). A new Profile field
+# fails test_every_profile_field_has_a_decision until someone decides which side it is on.
+SENT_TO_LLM = {
+    "current_company": "Acme",
+    "current_title": "Engineer",
+    "years_total": 7.0,
+    "skill_years": {"python": 7.0},
+    "employment": [Employment(company="Beta", title="Dev", summary="did things")],
+    "education": [Education(school="Gamma U")],
+    "projects": [Project(name="Delta")],
+}
+NEVER_SENT = {
+    "identity": Identity(first_name="Canary", last_name="Name", preferred_first_name="Can"),
+    "residence": Residence(city="Canarycity", region="Canaryregion", country="India"),
+    "links": Links(
+        linkedin="https://www.linkedin.com/in/canary",
+        github="https://github.com/canary",
+        portfolio="https://canary.example.org",
+        website="https://canary.example.net",
+    ),
+    "authorized_countries": ["Germany"],
+    "relocation_default": False,
+    "work_auth": {"India": CountryTerms(authorized=True, needs_sponsorship=False)},
+    "pay": {"India": Pay(currency="INR", current=1, expected=2)},
+    "notice_period_days": 45,
+    "earliest_start": "Canarystart",
+    "how_heard": "Canaryheard",
+    "eeo": {"gender": "Canaryeeo"},
+    "resumes": [ResumeVariant(name="Canaryresume", path="/x/canary.pdf")],
+}
+
+
+def _everything_sent(profile: Profile) -> str:
+    rec = Recorder()
     q = [AskedQuestion("q1", "Describe a project", "textarea")]
-    t = build_prompt(q, p, job_title="Dev", company="Foo")
-    for bad in ("Canary", "canary", "424242", "India", "sponsor", "authoriz"):
-        assert bad not in t, bad
+    draft_answers(rec, q, profile, job_title="Dev", company="Foo")  # type: ignore[arg-type]
+    suggest_questions(rec, profile)  # type: ignore[arg-type]
+    return "\n".join(rec.sent)
+
+
+def test_every_profile_field_has_a_decision() -> None:
+    assert set(SENT_TO_LLM) | set(NEVER_SENT) == set(Profile.model_fields)
+    assert not set(SENT_TO_LLM) & set(NEVER_SENT)
+
+
+@pytest.mark.parametrize("field", sorted(NEVER_SENT))
+def test_fields_that_must_not_reach_the_llm_change_nothing_sent(field: str) -> None:
+    base = _everything_sent(Profile())
+    assert _everything_sent(Profile(**{field: NEVER_SENT[field]})) == base
+
+
+@pytest.mark.parametrize("field", sorted(SENT_TO_LLM))
+def test_allowed_fields_do_reach_the_llm(field: str) -> None:
+    base = _everything_sent(Profile())
+    assert _everything_sent(Profile(**{field: SENT_TO_LLM[field]})) != base
+
+
+def test_job_fit_prompt_takes_only_job_text_and_skill_names() -> None:
+    import inspect
+
+    from jobagent.engine import jd_analysis
+
+    params = set(inspect.signature(jd_analysis.build_prompt).parameters)
+    assert params == {"title", "company", "jd", "skills", "years", "max_chars"}
 
 
 def test_redact() -> None:
