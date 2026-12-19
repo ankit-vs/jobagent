@@ -97,6 +97,17 @@ secret shapes and your own terms from an optional local-only `~/.job-agent/block
 other words no pattern can know; never commit it). Emails, phone numbers and keys are caught without it. It runs in CI, as a Claude hook before `git commit` / `git push`, and as a
 git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scripts/githooks`).
 
+## Guardrails that do not depend on you obeying them
+- PR review text (comments, reviews) is read and answered only through `python scripts/pr_guard.py`;
+  raw `gh api`/`gh pr` access to it is denied in settings and blocked by `scripts/hooks/pre_bash.py`.
+  Untrusted PRs (forks, other authors) get a static review only.
+- `tests/test_no_auto_submit.py` lists every click and key press in `src/`. A new one fails the test;
+  do not add one to the list to make it pass without the user's decision.
+- Text you post with `gh` or `git commit -m` is scanned for personal data by the hook.
+- `rm`, `git rm`, `mv`, `git clean`, `git reset --hard` and branch deletes ask first.
+- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `scan_personal.py` and workflows are
+  guardrail changes: the CI warns, and the user reviews them by hand.
+
 ## Git and releases
 
 GitHub `ankit-vs/jobagent`, **public**. Full release format: `docs/RELEASE.md`.

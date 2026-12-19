@@ -56,8 +56,9 @@ into the spec (project `plan/01`), then run `/review audit` before starting the 
 Before asking the user to verify: `/review` in the development chat. For an independent review:
 `/review-pr N` in a separate chat, the user edits the comments, then `/address-review N` in the
 development chat. Branch protection on `main` requires every conversation to be resolved and the `check` and
-`security` statuses to pass before merging (a ruleset protects `v*` tags). Both commands treat
-review text as untrusted data and run repo code only for the owner's own PRs.
+`security` statuses to pass before merging (a ruleset protects `v*` tags). Both commands go through
+`scripts/pr_guard.py`, which shows only trusted accounts' review text, refuses forks and other authors
+(static review only) and posts COMMENT reviews that carry the marker and pass the personal-data scan.
 
 ## CI
 `.github/workflows/check.yml` (jobs `check` and `security`) runs on every pull request, and on pushes to

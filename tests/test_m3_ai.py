@@ -81,6 +81,28 @@ def test_prompt_never_contains_contact_pay_or_identity() -> None:
     assert "Ledger" in t and "cut cost 30%" in t and "Built billing APIs" in t
 
 
+def test_prompt_carries_none_of_the_forbidden_profile_fields() -> None:
+    """Every field the rules keep away from the LLM, filled with a canary, must not appear."""
+    from jobagent.profile.models import CountryTerms, Links, Residence
+
+    p = prof()
+    p.identity.preferred_first_name = "Canarypref"
+    p.residence = Residence(city="Canarycity", region="Canaryregion", country="India")
+    p.links = Links(
+        linkedin="https://www.linkedin.com/in/canary-li",
+        github="https://github.com/canary-gh",
+        portfolio="https://canary-pf.example.org/x",
+    )
+    p.work_auth = {"India": CountryTerms(authorized=True, needs_sponsorship=False)}
+    p.eeo = {"gender": "Canaryeeo"}
+    p.notice_period_days = 424242
+    p.earliest_start = "Canarystart"
+    q = [AskedQuestion("q1", "Describe a project", "textarea")]
+    t = build_prompt(q, p, job_title="Dev", company="Foo")
+    for bad in ("Canary", "canary", "424242", "India", "sponsor", "authoriz"):
+        assert bad not in t, bad
+
+
 def test_redact() -> None:
     r = redact("me@x.com +91 98765-43210 https://linkedin.com/in/a github.com/b")
     assert "@" not in r and "98765" not in r and "linkedin" not in r and "github" not in r

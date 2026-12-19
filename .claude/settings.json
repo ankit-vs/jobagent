@@ -13,7 +13,15 @@
       "Bash(git push -f*)",
       "Bash(git push * --force*)",
       "Bash(rm -rf*)",
-      "Bash(*--live*)"
+      "Bash(*--live*)",
+      "Bash(gh api *comments*)",
+      "Bash(gh api *reviews*)",
+      "Bash(gh api *review_threads*)",
+      "Bash(gh api *graphql*)",
+      "Bash(gh pr comment*)",
+      "Bash(gh pr review*)",
+      "Bash(gh pr view *--comments*)",
+      "Bash(gh issue comment*)"
     ],
     "ask": [
       "Bash(agent *)",
@@ -21,7 +29,14 @@
       "Bash(git push*)",
       "Bash(git merge*)",
       "Bash(git tag*)",
-      "Bash(git branch -D*)"
+      "Bash(git branch -D*)",
+      "Bash(rm *)",
+      "Bash(git rm*)",
+      "Bash(mv *)",
+      "Bash(git clean*)",
+      "Bash(git reset --hard*)",
+      "Bash(git push * --delete*)",
+      "Bash(git push origin :*)"
     ],
     "allow": [
       "Bash(bash scripts/check.sh)",
@@ -29,7 +44,9 @@
       "Bash(mypy*)",
       "Bash(pytest*)",
       "Bash(lint-imports*)",
-      "Bash(python scripts/scan_personal.py*)"
+      "Bash(python scripts/scan_personal.py*)",
+      "Bash(python scripts/pr_guard.py*)",
+      "Bash(python3 scripts/pr_guard.py*)"
     ]
   },
   "hooks": {
@@ -37,7 +54,10 @@
       {
         "matcher": "Bash",
         "hooks": [
-          {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/pre_bash.py\""}
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/pre_bash.py\""
+          }
         ]
       }
     ],
@@ -45,7 +65,10 @@
       {
         "matcher": "Edit|Write|MultiEdit",
         "hooks": [
-          {"type": "command", "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/post_edit.py\""}
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/scripts/hooks/post_edit.py\""
+          }
         ]
       }
     ]
