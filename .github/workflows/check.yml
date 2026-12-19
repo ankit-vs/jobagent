@@ -1,6 +1,13 @@
 name: check
+# A branch with a pull request is checked by the pull_request run only. Pushes to the branches
+# below would repeat it, so they are ignored; milestone branches (m3-forms, ...) and main are
+# still checked on push because they are pushed without a pull request.
 on:
   push:
+    branches-ignore:
+      - "chore/**"
+      - "feat/**"
+      - "fix/**"
   pull_request:
 jobs:
   check:

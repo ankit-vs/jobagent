@@ -57,5 +57,8 @@ pass `usedforsecurity=False`. Dependencies are audited (`pip-audit`) and updated
 pull requests, never silently, because a Playwright update can break selectors.
 
 ## Review cadence
-`/review` (diff mode) before a push; `/review audit` at each milestone close or when asked. Findings
+`/review` (diff mode) before a push; `/review audit` at each milestone close or when asked. For an
+independent review, open a separate chat and run `/review-pr N`: it posts findings as PR review
+comments. You read and edit them; then `/address-review N` in the development chat fixes each one,
+replies with the commit and resolves the thread. Findings
 are proposals: the user decides, and each accepted one is its own change with tests.

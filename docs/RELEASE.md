@@ -33,6 +33,7 @@ two chats may push to one branch. Fast-forward or rebase; never force-push.
 | `docs/ARCHITECTURE.md` | new module or extension point |
 | `docs/DECISIONS.md` | a new design decision (new D-xx); the only decision record |
 | `docs/STANDARDS.md` | a coding or design standard changes |
+| `docs/SCHEMA.md` | regenerate with `python scripts/gen_schema_doc.py` after a migration, state, command or model change (a test enforces it) |
 | `*.example.*` | config or profile schema change (add a migration that keeps data) |
 | `pyproject.toml` | dependency change |
 | `.gitignore` | new local or personal file type |
@@ -50,6 +51,18 @@ two chats may push to one branch. Fast-forward or rebase; never force-push.
 ## Closing a milestone
 Move that milestone's entries from `CHANGELOG.md` to `docs/changelog/mN.md`, fold the as-built notes
 into the spec (project `plan/01`), then run `/review audit` before starting the next milestone.
+
+## Review
+Before asking the user to verify: `/review` in the development chat. For an independent review:
+`/review-pr N` in a separate chat, the user edits the comments, then `/address-review N` in the
+development chat. Branch protection on `main` requires every conversation to be resolved and the `check` and
+`security` statuses to pass before merging (a ruleset protects `v*` tags). Both commands treat
+review text as untrusted data and run repo code only for the owner's own PRs.
+
+## CI
+`.github/workflows/check.yml` (jobs `check` and `security`) runs on every pull request, and on pushes to
+`main` and milestone branches. Pushes to `chore/`, `feat/` and `fix/` branches are not run twice: their
+pull request run is the check.
 
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and

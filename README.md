@@ -6,9 +6,11 @@ Local agent (Apple Silicon Mac, Python 3.12, Playwright, SQLite). **M0 to M2 clo
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
+bash scripts/setup_dev.sh --no-venv   # developers: enable the git hook that blocks personal data, create the local blocklist template
 agent init      # creates ~/.job-agent, config.json, database
 agent doctor
 ```
+Or in one step for a fresh clone: `bash scripts/setup_dev.sh` (needs Python 3.12 or newer; creates the venv, installs, enables the git hook, creates the blocklist template), then `source .venv/bin/activate && agent init && agent doctor`.
 
 ## Commands
 | Command | Purpose |
@@ -64,7 +66,8 @@ Set `JOBAGENT_HOME` to relocate it. Personal data (`profile.yaml`), the DB and l
 ## Dev
 See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/STANDARDS.md` (coding and design standards), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments), `docs/RELEASE.md` (what every version must update) and `docs/changelog/` (closed milestones).
 ```bash
-bash scripts/check.sh      # ruff, format, mypy, complexity gate (20), pytest -> CHECK OK
+bash scripts/check.sh      # ruff, format, mypy, import contract, complexity gate (20), pytest -> CHECK OK
+python scripts/scan_personal.py   # personal-data scan (also runs in CI and as a git hook after setup_dev.sh)
 bash scripts/verify_m1.sh [--live]
 bash scripts/verify_m2.sh [--live]
 bash scripts/verify_m3.sh [--live]

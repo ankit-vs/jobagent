@@ -4,11 +4,15 @@
     python scripts/scan_personal.py              # every tracked file (default; used by CI)
     python scripts/scan_personal.py --staged     # files staged for commit (git hook, Claude hook)
     python scripts/scan_personal.py --diff BASE  # files changed since BASE (e.g. origin/main)
+    python scripts/scan_personal.py FILE...      # exactly these files (e.g. a review comment draft)
 
-Checks: forbidden file types, email addresses and international phone numbers outside an
-allow-list, common secret shapes, and your own terms from a LOCAL blocklist
-(`$JOBAGENT_SCAN_BLOCKLIST` or `~/.job-agent/blocklist.txt`, one term per line, never committed:
-put your real name, email and phone there). A line containing `scan:ignore` is skipped.
+Checks: forbidden file types, email addresses outside an allow-list, phone numbers written with a
+country code ("+" or "00"), Indian mobile numbers written locally (10 digits starting 6-9, with
+or without 0/91, grouped 5-5, 3-3-4 or 4-3-3, separated by space, "." or "-"), common secret
+shapes, and your own terms from a LOCAL blocklist (`$JOBAGENT_SCAN_BLOCKLIST` or
+`~/.job-agent/blocklist.txt`, one term per line, never committed). Put your own number in other
+formats (US/UK local, ...), your name and similar words in the blocklist: no pattern can know
+them. A line containing `scan:ignore` is skipped; ids after `=` or `/` in a URL are not numbers.
 Matches are masked in the output so the log itself does not leak the value.
 Exit code 0 = clean, 1 = findings.
 """
@@ -37,8 +41,37 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 ALLOWED_EMAIL_DOMAINS = ("example.com", "example.org", "example.net", "noreply.github.com")
 # Dummy values already used by tests and examples (exact matches only).
 ALLOWED_EMAILS = {"a@b.co", "jane@x.com", "me@x.com", "python@3.12"}
-ALLOWED_PHONE_DIGITS = {"919876543210", "911234567890"}
-PHONE = re.compile(r"(?<![\w+])\+\d{1,3}[ -]?\(?\d{2,5}\)?[ -]?\d{3,5}[ -]?\d{3,5}(?!\d)")
+ALLOWED_PHONE_CORES = {"9876543210", "1234567890"}  # last 10 digits of known dummies
+_NOT_DIGIT_BEFORE = r"(?<![\d+=/])(?<!\d\.)(?<!\d-)"
+_SEP = r"[ .-]?"
+# Number with a country code: "+" or "00", then 8 to 14 digits in groups (separators optional).
+PHONE = re.compile(
+    r"(?<![\w+])(?:\+|00)\d{1,3}"
+    + _SEP
+    + r"\(?\d{2,5}\)?"
+    + _SEP
+    + r"\d{3,5}"
+    + _SEP
+    + r"\d{3,5}(?!\d)"
+)
+# Indian mobile written locally: optional 0 / 91 / 0091, then 10 digits starting 6-9 as 5-5, 3-3-4
+# or 4-3-3. A letter or "." before it (for example "ph.") does not hide it.
+LOCAL_PHONE = re.compile(
+    _NOT_DIGIT_BEFORE
+    + r"(?:(?:0091|91|0)"
+    + _SEP
+    + r")?(?:[6-9]\d{4}"
+    + _SEP
+    + r"\d{5}|[6-9]\d{2}"
+    + _SEP
+    + r"\d{3}"
+    + _SEP
+    + r"\d{4}|[6-9]\d{3}"
+    + _SEP
+    + r"\d{3}"
+    + _SEP
+    + r"\d{3})(?![\d]|[.-]\d)"
+)
 SECRETS = (
     ("api key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("api key", re.compile(r"\bsk-[A-Za-z0-9]{20,}")),
@@ -80,11 +113,13 @@ def scan_line(line: str, terms: list[str]) -> list[str]:
         addr = m.group().lower()
         if addr not in ALLOWED_EMAILS and not addr.endswith(ALLOWED_EMAIL_DOMAINS):
             found.append(f"email {mask(addr)}")
-    found += [
-        f"phone {mask(m.group())}"
-        for m in PHONE.finditer(line)
-        if re.sub(r"\D", "", m.group()) not in ALLOWED_PHONE_DIGITS
-    ]
+    seen: list[tuple[int, int]] = []
+    for m in (*PHONE.finditer(line), *LOCAL_PHONE.finditer(line)):
+        if any(m.start() < e and s < m.end() for s, e in seen):
+            continue  # the same number matched by both patterns: report it once
+        seen.append((m.start(), m.end()))
+        if re.sub(r"\D", "", m.group())[-10:] not in ALLOWED_PHONE_CORES:
+            found.append(f"phone {mask(m.group())}")
     found += [f"{kind} {mask(m.group())}" for kind, rx in SECRETS for m in rx.finditer(line)]
     low = line.lower()
     found += [f"blocklist term {mask(t)}" for t in terms if t in low]
@@ -107,8 +142,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--staged", action="store_true")
     ap.add_argument("--diff", metavar="BASE")
+    ap.add_argument("paths", nargs="*", help="scan exactly these files instead of the repo")
     args = ap.parse_args()
-    if args.staged:
+    if args.paths:
+        files = args.paths
+    elif args.staged:
         files = git("diff", "--cached", "--name-only", "--diff-filter=ACMR")
     elif args.diff:
         files = git("diff", "--name-only", "--diff-filter=ACMR", f"{args.diff}...HEAD")
@@ -120,7 +158,7 @@ def main() -> int:
         print(f"FOUND  {p}")
     print(
         f"scan_personal: {len(files)} files, {len(problems)} findings"
-        f"{'' if terms else ' (no local blocklist found)'}"
+        f" (blocklist: {len(terms)} term{'' if len(terms) == 1 else 's'})"
     )
     return 1 if problems else 0
 
