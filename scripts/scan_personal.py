@@ -133,7 +133,7 @@ def scan_line(line: str, terms: list[str], honor_ignore: bool = True) -> list[st
 
 
 def scan_file(path: str, terms: list[str], honor_ignore: bool = True) -> list[str]:
-    """`honor_ignore=False` is for text that leaves the machine: nobody may mark a line as exempt."""
+    """`honor_ignore=False` is for outgoing text: nobody may mark a line as exempt."""
     name = Path(path).name
     if name in FORBIDDEN_NAMES or name.endswith(FORBIDDEN_SUFFIXES):
         return [f"{path}: forbidden file type ({name})"]
