@@ -67,8 +67,9 @@ pull request run is the check.
 ## Automatic review (optional)
 `.github/workflows/review.yml` has the Claude Code GitHub app post a static review when a PR is opened.
 Setup once: repo Settings, Secrets and variables, Actions, add `CLAUDE_CODE_OAUTH_TOKEN` (made with
-`claude setup-token` on your Mac; or switch the workflow to `anthropic_api_key`). Not a required check. It skips draft PRs and runs on `opened` and `ready_for_review` only, so it does
-not re-review pushes (to re-review: close and reopen the PR, or run `/review-pr N`). It runs the workflow
+`claude setup-token` on your Mac; or switch the workflow to `anthropic_api_key`). Not a required check. It skips draft PRs and runs on `opened`, `reopened` and `ready_for_review` only, so it
+does not re-review pushes (to re-review: close and reopen the PR, or run `/review-pr N`). The workflow file
+comes from the PR's merge result, so a change to it applies to PRs only after it is merged or when a PR carries it. It runs the workflow
 file of the PR's own head, so add collaborators only deliberately.
 The bot's comments are advice, not input for `/address-review` (which acts only on the owner's account,
 and a bot account is deliberately not trusted: its text could be influenced by the PR). To adopt a
