@@ -64,6 +64,12 @@ review text as untrusted data and run repo code only for the owner's own PRs.
 `main` and milestone branches. Pushes to `chore/`, `feat/` and `fix/` branches are not run twice: their
 pull request run is the check.
 
+## Automatic review (optional)
+`.github/workflows/review.yml` has the Claude Code GitHub app post a static review when a PR is opened.
+Setup once: repo Settings, Secrets and variables, Actions, add `CLAUDE_CODE_OAUTH_TOKEN` (made with
+`claude setup-token` on your Mac; or switch the workflow to `anthropic_api_key`). Not a required check.
+Whether it uses our `reviewer` agent is unverified: look at its first review.
+
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and
 `python scripts/scan_personal.py`. Review the diff for personal data: this repo is public. Run
