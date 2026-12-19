@@ -13,7 +13,8 @@ scripts/        check.sh (quality gate), verify_m*.sh (milestone checks), scan_p
 docs/           ARCHITECTURE (this), SCHEMA (generated), STANDARDS, DECISIONS, RELEASE, changelog/
 .claude/        permissions and hooks (settings.json), slash commands, the reviewer subagent
 .github/        CI (check, security), Dependabot, PR template
-CLAUDE.md       rules for coding agents (read first)    README.md   install and commands
+CLAUDE.md       rules for coding agents (read first; folder lessons in the nested CLAUDE.md files of
+                src/jobagent/browser, src/jobagent/engine and tests)    README.md   install and commands
 CHANGELOG.md    current milestone                       UPDATE_NOTES.md   notes for the current version
 VERSION         same number as src/jobagent/__init__.py (tests/test_version.py checks it)
 *.example.*     safe templates (config, profile, answers); the real files live in ~/.job-agent/
@@ -40,7 +41,7 @@ browser/  everything that touches a live page: session, pacing, budget, saved_jo
 llm/      optional Gemini/Mistral client (fit scoring, answer drafting); key in macOS Keychain
           (or env JOBAGENT_LLM_API_KEY)
 profile/  pydantic models (extra=forbid) + stores for profile.yaml / answers.yaml
-repo.py db.py state_machine.py config.py paths.py runctx.py     persistence, config, run lifecycle
+repo.py db.py state_machine.py config.py paths.py runctx.py lock.py   persistence, config, run lifecycle
 ```
 
 Rules of thumb: `engine/` never imports `cli*` or Playwright (it works on snapshot dicts, so it is
@@ -113,7 +114,7 @@ left=True)` (never hand-padded f-strings without a header row); one record is sh
 **Add a CLI command**: write `cmd_x(args) -> int` in the matching `cli_*.py`, register it in that
 module's `add_parsers`, use `cli_common.connect_ready` for database access, `engine.render`
 (`banner`, `section`, `rule`, `table`) for output, `prompts` for anything typed by the user, and
-`cli._guarded` for anything that opens Chrome. Exit codes: 0 ok, 1 error, 2 not logged in,
+`cli_runtime.guarded` for anything that opens Chrome. Exit codes: 0 ok, 1 error, 2 not logged in,
 3 blocked, 4 stopped, 5 already running. `--json` output must stay free of banners.
 
 **Add a DB column or table**: append a new migration in `db.py` (never edit an applied one),

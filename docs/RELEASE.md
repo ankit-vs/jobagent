@@ -29,7 +29,7 @@ two chats may push to one branch. Fast-forward or rebase; never force-push.
 | File | When |
 |---|---|
 | `README.md` | status, commands or setup change |
-| `CLAUDE.md` | layout, rules, commands or workflow change |
+| `CLAUDE.md` | rules, commands or workflow change (layout and modules: `docs/ARCHITECTURE.md`; folder lessons: the nested `CLAUDE.md` files) |
 | `docs/ARCHITECTURE.md` | new module or extension point |
 | `docs/DECISIONS.md` | a new design decision (new D-xx); the only decision record |
 | `docs/STANDARDS.md` | a coding or design standard changes |

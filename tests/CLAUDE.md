@@ -1,4 +1,6 @@
-# tests/ and verification scripts
+# tests/
+
+The rules in the root `CLAUDE.md` apply here. This file adds folder specifics only.
 
 - Use the `home` / `conn` fixtures (they point `JOBAGENT_HOME` at a tmp dir). Never read or write
   the real `~/.job-agent`. No real personal values anywhere (the scan blocks them).

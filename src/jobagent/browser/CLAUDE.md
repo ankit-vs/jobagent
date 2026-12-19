@@ -1,5 +1,7 @@
 # browser/ (everything that touches a live page)
 
+The rules in the root `CLAUDE.md` apply here. This file adds folder specifics only.
+
 Selectors and embedded page JavaScript live only here. Only a live run can verify this code:
 say so when you change it, and never claim it works until the user has run it.
 
