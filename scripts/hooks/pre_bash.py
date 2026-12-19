@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""Claude Code hook (PreToolUse on Bash): deterministic checks before a command runs.
+"""Claude Code hook (PreToolUse on Bash): tripwires that run before a command.
 
 Reads the hook JSON from stdin. Exit 2 blocks the command and shows the reason to Claude.
 1. `git commit` / `git push`: scan staged files or the diff for personal data and secrets.
-2. Text that leaves the machine (`git commit -m`, `gh ... --body/-f/-F/--input`): scan it too.
-3. Raw `gh` access to review and comment text is blocked: use `scripts/pr_guard.py`, which only
-   shows and answers comments from trusted accounts (a stranger's comment is a prompt-injection
-   channel).
-Any other command passes untouched. This is a tripwire for plain commands, not a sandbox: a
-command built through `bash -c`, variables or encoding can slip past it, which is why the same
-rules are also in `.claude/settings.json` and the owner reviews PRs that touch guardrail files.
+2. A command that starts with `gh api|pr|issue|release` or `git commit|tag`: the WHOLE command text
+   (including heredoc bodies) and any file it points to (`--input`, `--body-file`, `-F`, `@file`)
+   is scanned for personal data.
+3. Raw reading or writing of PR comments and reviews through `gh`, `curl` or `wget` is blocked:
+   use `scripts/pr_guard.py`, which shows only trusted accounts' text (a stranger's comment is a
+   prompt-injection channel).
+If the scanner itself fails, the command is blocked (fail closed). Any other command passes.
+This is a tripwire for plain commands, not a sandbox: `bash -c`, variables, encoding or a tool such
+as WebFetch can get around it. Known open route: commit messages of a fetched PR branch (`git log`).
+The same rules are in `.claude/settings.json`, and the owner reviews PRs that touch these files.
 """
 
 from __future__ import annotations
@@ -24,28 +27,45 @@ from pathlib import Path
 SCAN = Path(__file__).resolve().parents[1] / "scan_personal.py"
 GUARD = "scripts/pr_guard.py"
 
-SEGMENT_SPLIT = re.compile(r"\|\||&&|[;|\n]")
+SEGMENT_SPLIT = re.compile(r"\|\||&&|[;|&\n`]|\$\(")
+LEADING = re.compile(r"^[\s({]*(?:\w+=\S*\s+)*")  # spaces, brackets and VAR=value prefixes
+GUARD_CALL = re.compile(r"^(?:python3?\s+)?(?:\./)?" + re.escape(GUARD) + r"\b")
 REVIEW_SURFACE = re.compile(
-    r"\bgh\s+api\b.*(/comments|/reviews|review_threads|/issues/\d+/comments|graphql)"
-    r"|\bgh\s+pr\s+(comment|review)\b|\bgh\s+pr\s+view\b.*--comments|\bgh\s+issue\s+(comment|view)\b",
+    r"^gh\s+api\b.*(/comments|/reviews|review_threads|/timeline|/events)"
+    r"|^gh\s+api\b.*graphql.*(comments|reviews|reviewThreads|timeline)"
+    r"|^gh\s+pr\s+(comment|review)\b"
+    r"|^gh\s+pr\s+close\b.*(--comment|\s-c\b)"
+    r"|^gh\s+(pr|issue)\s+view\b.*(--comments|\s-c\b|--json\s+\S*(comments|reviews))"
+    r"|^gh\s+issue\s+comment\b"
+    r"|^(curl|wget)\b.*api\.github\.com",
     re.S,
 )
-OUTBOUND_TEXT = re.compile(r"\bgh\s+(api|pr|issue|release)\b|\bgit\s+(commit|tag)\b")
-REFERENCED_FILE = re.compile(r"(?:@|--input\s+|--body-file\s+|-F\s+)([\w./~-]+\.(?:json|txt|md))")
+OUTBOUND_START = re.compile(r"^(?:gh\s+(?:api|pr|issue|release)\b|git\s+(?:commit|tag)\b)")
+REFERENCED_FILE = re.compile(
+    r"(?:--input|--body-file|--notes-file|--file|-F)(?:=|\s+)(?:\w+=)?@?([^\s'\"]+)"
+    r"|=@([^\s'\"]+)"
+)
 
 
-def scan(*args: str) -> str:
+def scan(*args: str) -> tuple[int, str]:
+    """(exit code, output) of the personal-data scan; a crash is a non-zero code."""
     res = subprocess.run([sys.executable, str(SCAN), *args], capture_output=True, text=True)
-    return res.stdout if res.returncode else ""
+    return res.returncode, res.stdout + res.stderr
 
 
-def segments(command: str) -> list[str]:
-    return [s.strip() for s in SEGMENT_SPLIT.split(command) if s.strip()]
+def starts(command: str) -> list[str]:
+    """Each simple command of the line, without leading VAR=value words."""
+    out = []
+    for seg in SEGMENT_SPLIT.split(command):
+        seg = LEADING.sub("", seg).strip()
+        if seg:
+            out.append(seg)
+    return out
 
 
 def review_surface_problem(command: str) -> str | None:
-    for seg in segments(command):
-        if GUARD in seg and re.match(r"(?:python3?\s+)?(?:\./)?" + re.escape(GUARD), seg):
+    for seg in starts(command):
+        if GUARD_CALL.match(seg):
             continue
         if REVIEW_SURFACE.search(seg):
             return (
@@ -55,19 +75,21 @@ def review_surface_problem(command: str) -> str | None:
     return None
 
 
-def outbound_text_findings(command: str) -> str:
-    out = ""
-    for seg in segments(command):
-        if not OUTBOUND_TEXT.search(seg) or GUARD in seg:
-            continue
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as t:
-            t.write(seg)
-        files = [t.name] + [
-            f for f in REFERENCED_FILE.findall(seg) if Path(f).expanduser().is_file()
-        ]
-        out += scan(*[str(Path(f).expanduser()) for f in files])
+def outbound_text_findings(command: str) -> tuple[int, str]:
+    segs = [s for s in starts(command) if not GUARD_CALL.match(s)]
+    if not any(OUTBOUND_START.match(s) for s in segs):
+        return 0, ""
+    files = []
+    for m in REFERENCED_FILE.finditer(command):
+        f = Path(next(g for g in m.groups() if g)).expanduser()
+        if f.is_file():
+            files.append(str(f))
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as t:
+        t.write(command)
+    try:
+        return scan(t.name, *files)
+    finally:
         Path(t.name).unlink(missing_ok=True)
-    return out
 
 
 def main() -> int:
@@ -81,18 +103,20 @@ def main() -> int:
     if problem:
         sys.stderr.write(problem + "\n")
         return 2
-    found = outbound_text_findings(command)
-    if found:
-        sys.stderr.write("Blocked: text in this command contains personal data.\n" + found)
+    rc, out = outbound_text_findings(command)
+    if rc:
+        sys.stderr.write(
+            "Blocked: text in this command has personal data (or the scan failed).\n" + out
+        )
         return 2
     if re.search(r"\bgit\s+commit\b", command):
-        found = scan("--staged")
+        rc, out = scan("--staged")
     elif re.search(r"\bgit\s+push\b", command):
-        found = scan("--diff", "origin/main")
+        rc, out = scan("--diff", "origin/main")
     else:
         return 0
-    if found:
-        sys.stderr.write("Blocked: personal data or a forbidden file was found.\n" + found)
+    if rc:
+        sys.stderr.write("Blocked: personal data, a forbidden file, or a failed scan.\n" + out)
         return 2
     return 0
 

@@ -97,16 +97,21 @@ secret shapes and your own terms from an optional local-only `~/.job-agent/block
 other words no pattern can know; never commit it). Emails, phone numbers and keys are caught without it. It runs in CI, as a Claude hook before `git commit` / `git push`, and as a
 git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scripts/githooks`).
 
-## Guardrails that do not depend on you obeying them
-- PR review text (comments, reviews) is read and answered only through `python scripts/pr_guard.py`;
-  raw `gh api`/`gh pr` access to it is denied in settings and blocked by `scripts/hooks/pre_bash.py`.
-  Untrusted PRs (forks, other authors) get a static review only.
-- `tests/test_no_auto_submit.py` lists every click and key press in `src/`. A new one fails the test;
-  do not add one to the list to make it pass without the user's decision.
-- Text you post with `gh` or `git commit -m` is scanned for personal data by the hook.
-- `rm`, `git rm`, `mv`, `git clean`, `git reset --hard` and branch deletes ask first.
-- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `scan_personal.py` and workflows are
-  guardrail changes: the CI warns, and the user reviews them by hand.
+## Tripwires and checks (they back up the rules above; they are not a sandbox)
+- PR review text (comments, reviews) is read and answered only through `python scripts/pr_guard.py`.
+  Raw `gh api`/`gh pr`/`curl` access to it is denied in settings and blocked by
+  `scripts/hooks/pre_bash.py`. Untrusted PRs (forks, other authors) get a static review only. A
+  review is accepted only for the live head sha of an open PR. Reading is allowed; `reply`,
+  `resolve` and `post-review` ask first.
+- `tests/test_no_auto_submit.py` pins every click and key press call in `src/`. A new one fails the
+  test; do not add one to the list to make it pass without the user's decision.
+- The hook scans the whole text of `gh` and `git commit` commands (heredocs included) and the files
+  they point to for personal data, and blocks if the scanner itself fails.
+- `rm`, `git rm`, `mv`, `git clean`, `git reset --hard` and branch deletes ask first. This only
+  matches plain commands: `/bin/rm`, `bash -c '...'` or `git -C . reset --hard` get around it.
+- Known open routes: commit messages of a fetched PR branch (`git log`), `bash -c` with variables.
+- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `scan_personal.py`, `scripts/check.sh`,
+  `pyproject.toml` and workflows are guardrail changes: the CI warns, and the user reviews them by hand.
 
 ## Git and releases
 

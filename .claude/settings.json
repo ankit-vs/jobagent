@@ -21,7 +21,15 @@
       "Bash(gh pr comment*)",
       "Bash(gh pr review*)",
       "Bash(gh pr view *--comments*)",
-      "Bash(gh issue comment*)"
+      "Bash(gh issue comment*)",
+      "Bash(curl*api.github.com*)",
+      "Bash(wget*api.github.com*)",
+      "WebFetch(domain:api.github.com)",
+      "Bash(gh api *timeline*)",
+      "Bash(gh api *events*)",
+      "Bash(gh pr view *--json*comments*)",
+      "Bash(gh pr view *--json*reviews*)",
+      "Bash(gh pr close*--comment*)"
     ],
     "ask": [
       "Bash(agent *)",
@@ -35,8 +43,14 @@
       "Bash(mv *)",
       "Bash(git clean*)",
       "Bash(git reset --hard*)",
-      "Bash(git push * --delete*)",
-      "Bash(git push origin :*)"
+      "Bash(git branch -d*)",
+      "Bash(git branch --delete*)",
+      "Bash(python scripts/pr_guard.py reply *)",
+      "Bash(python3 scripts/pr_guard.py reply *)",
+      "Bash(python scripts/pr_guard.py resolve *)",
+      "Bash(python3 scripts/pr_guard.py resolve *)",
+      "Bash(python scripts/pr_guard.py post-review *)",
+      "Bash(python3 scripts/pr_guard.py post-review *)"
     ],
     "allow": [
       "Bash(bash scripts/check.sh)",
@@ -45,8 +59,14 @@
       "Bash(pytest*)",
       "Bash(lint-imports*)",
       "Bash(python scripts/scan_personal.py*)",
-      "Bash(python scripts/pr_guard.py*)",
-      "Bash(python3 scripts/pr_guard.py*)"
+      "Bash(python scripts/pr_guard.py check *)",
+      "Bash(python3 scripts/pr_guard.py check *)",
+      "Bash(python scripts/pr_guard.py comments *)",
+      "Bash(python3 scripts/pr_guard.py comments *)",
+      "Bash(python scripts/pr_guard.py files *)",
+      "Bash(python3 scripts/pr_guard.py files *)",
+      "Bash(python scripts/pr_guard.py show *)",
+      "Bash(python3 scripts/pr_guard.py show *)"
     ]
   },
   "hooks": {
