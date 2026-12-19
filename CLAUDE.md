@@ -35,11 +35,15 @@ and any `agent` command that opens Chrome act on the user's real LinkedIn accoun
 unless asked.
 
 ## Layout
-Dependencies point downward only: `cli*` -> `engine/`, `ats/`, `browser/`, `llm/`, `profile/` ->
-`repo` / `db` / `config`. The repo map, the layer diagram and the extension recipes (new intent,
-profile field, ATS adapter, CLI command, DB migration) are in `docs/ARCHITECTURE.md`: follow them.
-Module and command lists are generated in `docs/SCHEMA.md`. Lessons for a folder live next to it:
-`src/jobagent/browser/CLAUDE.md`, `src/jobagent/engine/CLAUDE.md`, `tests/CLAUDE.md`.
+
+In one line: `cli*` (commands, print only) sit on top of `engine/` (pure logic), `ats/`, `browser/`
+(live page), `llm/` and `profile/`, which sit on `repo` / `db` / `config`. Only one import rule is
+enforced (`lint-imports`): `engine/` imports no `cli*` and no Playwright. The rest is convention;
+the known exceptions are in `src/jobagent/engine/CLAUDE.md`. The repo map, layer diagram and
+extension recipes (new intent, profile field, ATS adapter, CLI command, DB migration) are in
+`docs/ARCHITECTURE.md`: follow them. Generated module and command lists: `docs/SCHEMA.md`. Lessons
+for a folder live next to it: `src/jobagent/browser/CLAUDE.md`, `src/jobagent/engine/CLAUDE.md`,
+`tests/CLAUDE.md`; verify-script rules are in `.claude/commands/verify-guide.md`.
 
 ## Rules that matter
 
@@ -61,7 +65,7 @@ Module and command lists are generated in `docs/SCHEMA.md`. Lessons for a folder
   follows automatically. Add a migrate-from-previous test. Tests must not hard-code versions.
 - CLI: `cmd_x(args) -> int`, registered in its module's `add_parsers`. Exit codes are a contract:
   0 ok, 1 error, 2 not logged in, 3 blocked, 4 stopped, 5 another run active. `--json` output must
-  contain no banners. Anything that opens Chrome goes through `cli_runtime._guarded` (lock, STOP file).
+  contain no banners. Anything that opens Chrome goes through `cli_runtime.guarded` (lock, STOP file).
 - New ATS adapters start with `fill_allowed = False`; only Greenhouse may fill without `--any-host`.
 - LinkedIn actions are paced (`config.json` `pacing`) with per-run/per-day page caps; stop on any
   throttle or challenge page. Don't weaken these.
