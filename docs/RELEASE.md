@@ -60,6 +60,20 @@ development chat. Branch protection on `main` requires every conversation to be 
 `scripts/pr_guard.py`, which shows only trusted accounts' review text, refuses forks and other authors
 (static review only) and posts COMMENT reviews that carry the marker and pass the personal-data scan.
 
+### The two reviews
+| | `/review-pr N` (separate chat) | `review.yml` (GitHub Action) |
+|---|---|---|
+| Runs | When you ask | Once, when a PR is opened or reopened |
+| Who posts | Your account (`Independent review by Claude (/review-pr)`) | The Claude Code app, one comment |
+| Tools | Shell, `check.sh`, bandit, pip-audit, web lookups | Read, grep and `git diff`/`git log` only: no web, no tests |
+| Library and version currency | Looked up on the web | Not checked (it lists the dependencies for a local review) |
+| Trusted by `/address-review` | Yes (your account) | No (advice only) |
+| Cost | Your Claude usage | Your token, per run |
+
+Both apply `.claude/agents/reviewer.md`. The action skips itself, and still ends green, when
+`review.yml` is missing from or differs from the copy on the default branch (`main`): a green review
+job does not prove a review ran, so look for the comment.
+
 ## CI
 `.github/workflows/check.yml` (jobs `check` and `security`) runs on every pull request, and on pushes to
 `main` and milestone branches. Pushes to `chore/`, `feat/` and `fix/` branches are not run twice: their
