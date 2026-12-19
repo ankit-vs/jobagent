@@ -62,7 +62,7 @@ def scan_files(paths: list[str]) -> list[str]:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     terms = mod.blocklist()
-    return [p for f in paths for p in mod.scan_file(f, terms)]
+    return [p for f in paths for p in mod.scan_file(f, terms, honor_ignore=False)]
 
 
 def json_stream(text: str) -> list[Any]:
