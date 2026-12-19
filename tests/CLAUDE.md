@@ -10,8 +10,4 @@
   user's version), not only the sandbox's.
 - Browser tests run only with `JOBAGENT_BROWSER_TESTS=1` on synthetic pages in `fixtures/`. The
   fixtures are synthetic until the user supplies real snapshots (never commit those).
-- A `scripts/verify_*.sh` step must FAIL when it examined nothing: assert an outcome (fields
-  verified > 0, no PLAN PROBLEM), not just "the command exited 0".
-- A live check needs an open job (closed postings end SKIPPED_FILTER): keep a fresh link ready.
-- In runbooks for the user's zsh: quote URLs containing `?` or `#`, and always write `agent apply`
-  (a bare `apply` is a macOS command).
+- Rules for `scripts/verify_*.sh` and runbooks are in `.claude/commands/verify-guide.md`.
