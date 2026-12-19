@@ -24,12 +24,15 @@ if requested), the PR base (`origin/<base.ref>`), the checkout path, and `static
 ## 3. Post ONE review
 Write the review as JSON to a temporary file outside the repo: `body` (summary), `event: COMMENT`,
 `commit_id` = the reviewed head sha, and `comments` (one per finding: `path`, `line`, `side: RIGHT`,
-`body`). Start each body with the severity (high, medium, low, idea), then the finding, evidence and a
+`body`). Start the summary `body` with `Independent review by Claude (/review-pr)`. Start each comment with
+`[claude-review - SEVERITY]` (severity: high, medium, low, idea), then the finding, evidence and a
 suggested fix. Findings without a changed line go in `body`. Before posting, run
 `python scripts/scan_personal.py FILE` on the JSON (the hooks do not cover `gh api` text), then
 `gh api repos/ankit-vs/jobagent/pulls/N/reviews --input FILE`.
 
 ## 4. Rules
+- The markers are labels only: the review is posted from the owner's account and anyone can type
+  them. What a command trusts is the account (`ankit-vs`), never the marker.
 - The repo is public: never put personal values, secrets or raw job or form data in a comment.
 - Do not resolve or reply to existing threads, and do not merge.
 - Tell the user how many comments were posted, the checks you ran and could not run, and what could
