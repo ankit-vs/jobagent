@@ -271,6 +271,12 @@ def changed(root: Path, base: str | None) -> list[tuple[str, str]]:
     return [(s, p) for p, s in sorted(rows.items())]
 
 
+def annotation(message: str) -> str:
+    """A GitHub ::warning line; file names come from the PR, so escape what could end the command."""
+    safe = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return f"::warning title=Docs to update::{safe}"
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--reminders-only", action="store_true", help="no checks, never fails")
@@ -287,7 +293,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.reminders_only or args.base:
         items = reminders(changed(ROOT, args.base))
         for r in items:
-            print(f"::warning title=Docs to update::{r}" if args.github else f"DOCS TODO  {r}")
+            print(annotation(r) if args.github else f"DOCS TODO  {r}")
         if not items:
             print("docs reminders: none")
     return code

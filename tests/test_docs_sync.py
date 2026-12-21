@@ -128,3 +128,8 @@ def test_the_decision_reminder_goes_away_once_decisions_changed() -> None:
     got = dc.reminders([("M", "scripts/pr_guard.py"), ("M", "docs/DECISIONS.md")])
     assert not any("D-xx" in r for r in got)
     assert any("project tracker" in r for r in got)  # never satisfiable from the repo
+
+
+def test_annotations_escape_newlines_from_file_names() -> None:
+    line = dc.annotation("x\n::error::boom 100%")
+    assert "\n" not in line and "%0A::error::boom 100%25" in line
