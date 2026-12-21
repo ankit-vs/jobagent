@@ -125,7 +125,8 @@ bump `LATEST_VERSION`, add a test that migrates from the previous version.
 `bash scripts/check.sh` = ruff + ruff format --check + mypy (config in `pyproject.toml`) + pytest.
 `JOBAGENT_BROWSER_TESTS=1` adds the headless-Chrome tests on synthetic pages. Complexity ratchet:
 ruff `C901` max 20. Lessons that shaped the rules: nested `CLAUDE.md` files in `src/jobagent/browser/`,
-`src/jobagent/engine/` and `tests/` (loaded when you work in those folders); process lessons are in
+`src/jobagent/engine/` and `tests/` (loaded once you read or edit a file there; read them first when
+creating a new file); process lessons are in
 the project tracker.
 
 ## Known structural debt (the full backlog is in the project tracker)

@@ -45,6 +45,10 @@ extension recipes (new intent, profile field, ATS adapter, CLI command, DB migra
 for a folder live next to it: `src/jobagent/browser/CLAUDE.md`, `src/jobagent/engine/CLAUDE.md`,
 `tests/CLAUDE.md`; verify-script rules are in `.claude/commands/verify-guide.md`.
 
+Those folder files load only after you read, write or edit a file in that folder, so **before you
+plan, create or change anything in `src/jobagent/browser/`, `src/jobagent/engine/` or `tests/`,
+read that folder's `CLAUDE.md` first** (a new file would otherwise be written before it loads).
+
 ## Rules that matter
 
 - `engine/` never imports `cli*` or Playwright. Selectors and page JS live only in `browser/`.
