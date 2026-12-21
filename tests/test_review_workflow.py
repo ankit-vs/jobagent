@@ -148,6 +148,46 @@ def test_schema_matches_what_the_poster_accepts() -> None:
     assert tuple(item["properties"]["severity"]["enum"]) == rp.SEVERITIES
 
 
+def test_the_web_guard_hook_is_wired_and_fails_closed() -> None:
+    settings = json.loads(claude_step()["with"]["settings"])
+    (entry,) = settings["hooks"]["PreToolUse"]
+    assert entry["matcher"] == "WebFetch"
+    (hook,) = entry["hooks"]
+    assert ".claude/hooks/review_web_guard.py" in hook["command"]
+    assert hook["command"].endswith("|| exit 2")  # a crash or a missing file blocks, not allows
+    spec = importlib.util.spec_from_file_location(
+        "review_web_guard", ROOT / ".claude" / "hooks" / "review_web_guard.py"
+    )
+    assert spec and spec.loader
+    guard = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(guard)
+    assert set(guard.ALLOWED_HOSTS) == set(rp.ALLOWED_LINK_HOSTS)
+
+
+def test_the_run_is_skipped_when_the_base_lacks_the_files_it_needs() -> None:
+    gate = next(s for s in REVIEW["steps"] if s.get("id") == "gate")
+    for needed in (
+        "scripts/review_post.py", ".claude/review-rubric.md",
+        ".claude/hooks/review_web_guard.py", "docs/STANDARDS.md",
+    ):  # fmt: skip
+        assert needed in gate["run"]
+    later = [s for s in REVIEW["steps"][2:] if s.get("id") != "gate"]
+    assert later
+    for step in later:  # the upload runs only after the save step, which needs the gate
+        assert (
+            "steps.gate.outputs.ok == 'true'" in step["if"]
+            or "steps.save.outputs.ran" in step["if"]
+        )
+
+
+def test_the_diff_is_never_cut_silently_and_the_rules_come_from_base() -> None:
+    prepare = next(s for s in REVIEW["steps"] if s.get("name", "").startswith("Prepare"))
+    run = prepare["run"]
+    assert "TRUNCATED" in run and "head -c 400000" in run
+    assert 'git show "$BASE_SHA:docs/STANDARDS.md"' in run and ".review/base/" in run
+    assert "TRUNCATED" in (ROOT / ".claude" / "review-rubric.md").read_text()
+
+
 def test_post_job_runs_the_checked_script() -> None:
     runs = [s.get("run", "") for s in POST["steps"]]
     assert "python3 scripts/review_post.py review.json" in runs
