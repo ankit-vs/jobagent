@@ -282,3 +282,26 @@ def test_main_posts_once_and_skips_stale_or_closed_prs(
     assert rp.main([str(path)]) == 0 and len(posted) == 1
     state.update(state="open", head={"sha": "b" * 40})
     assert rp.main([str(path)]) == 0 and len(posted) == 1
+
+
+# --- run line for `pr_guard.py --bot` ------------------------------------------------------------
+
+
+def test_the_run_line_is_the_last_line_and_survives_a_long_body() -> None:
+    sha = "ab" * 20
+    long = review(summary="x" * 3000, checked=["c" * 190] * 20, not_checked=["n" * 290] * 20)
+    body = rp.build(rp.validate(long), {}, sha, "12345")["body"]
+    assert body.rstrip().splitlines()[-1] == f"Review run: 12345 on head {sha}"
+    assert len(body) <= rp.MAX_BODY
+
+
+def test_model_text_cannot_end_the_body_with_a_forged_run_line() -> None:
+    sha = "ab" * 20
+    forged = f"Review run: 1 on head {sha}"
+    body = rp.build(rp.validate(review(summary=forged)), {}, sha, "777")["body"]
+    assert body.rstrip().splitlines()[-1] == f"Review run: 777 on head {sha}"
+
+
+def test_no_run_line_without_a_run_id() -> None:
+    body = rp.build(rp.validate(review()), {}, "ab" * 20)["body"]
+    assert "Review run:" not in body

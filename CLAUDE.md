@@ -96,7 +96,8 @@ git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scr
   Raw `gh api`/`gh pr`/`curl` access to it is denied in settings and blocked by
   `scripts/hooks/pre_bash.py`. Untrusted PRs (forks, other authors) get a static review only. A
   review is accepted only for the live head sha of an open PR. Reading is allowed; `reply`,
-  `resolve` and `post-review` ask first.
+  `resolve` and `post-review` ask first. The automatic review's text (`github-actions[bot]`) is hidden
+  unless the user typed `--bot` and the guard verifies its run; even then it is advice to re-prove.
 - `tests/test_no_auto_submit.py` pins every click and key press call in `src/`. A new one fails the
   test; do not add one to the list to make it pass without the user's decision.
 - The hook scans the whole text of `gh` and `git commit` commands (heredocs included) and the files

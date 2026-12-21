@@ -26,7 +26,8 @@ links, pay, work authorisation, EEO and legal questions are never sent.
   only read and fetch from a fixed host list (a fail-closed hook enforces it) and returns JSON; a
   second job without that token validates and sanitises it and posts one review. Residual risks: a
   wrong review (read it as advice), spent tokens, and the Claude token if the model could read it.
-  Use a dedicated key with a spend limit.
+  Use a dedicated key with a spend limit. `/address-review N --bot` reads that review only after
+  `pr_guard.py` verifies the run behind it (docs/RELEASE.md), and treats it as advice.
 
 ## Supply chain and CI
 GitHub Actions are pinned to commit SHAs with a version comment; the token is read-only except one
