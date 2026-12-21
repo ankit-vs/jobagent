@@ -76,6 +76,12 @@ SECRETS = (
     ("api key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("api key", re.compile(r"\bsk-[A-Za-z0-9]{20,}")),
     ("token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}")),
+    ("private key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----")),
+    ("aws key id", re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")),
+    (
+        "assigned secret (unquoted)",
+        re.compile(r"(?i)\b(api[_-]?key|secret|token|password)\s*[:=]\s*[A-Za-z0-9_/+=.-]{24,}"),
+    ),
     (
         "assigned secret",
         re.compile(r"(?i)(api[_-]?key|secret|token|password)\s*[:=]\s*['\"][^'\"\s]{16,}['\"]"),
@@ -105,8 +111,8 @@ def blocklist() -> list[str]:
     ]
 
 
-def scan_line(line: str, terms: list[str]) -> list[str]:
-    if "scan:ignore" in line:
+def scan_line(line: str, terms: list[str], honor_ignore: bool = True) -> list[str]:
+    if honor_ignore and "scan:ignore" in line:
         return []
     found = []
     for m in EMAIL.finditer(line):
@@ -126,7 +132,8 @@ def scan_line(line: str, terms: list[str]) -> list[str]:
     return found
 
 
-def scan_file(path: str, terms: list[str]) -> list[str]:
+def scan_file(path: str, terms: list[str], honor_ignore: bool = True) -> list[str]:
+    """`honor_ignore=False` is for outgoing text: nobody may mark a line as exempt."""
     name = Path(path).name
     if name in FORBIDDEN_NAMES or name.endswith(FORBIDDEN_SUFFIXES):
         return [f"{path}: forbidden file type ({name})"]
@@ -134,7 +141,7 @@ def scan_file(path: str, terms: list[str]) -> list[str]:
         return []
     problems = []
     for no, line in enumerate(Path(path).read_text(errors="ignore").splitlines(), 1):
-        problems += [f"{path}:{no}: {kind}" for kind in scan_line(line, terms)]
+        problems += [f"{path}:{no}: {kind}" for kind in scan_line(line, terms, honor_ignore)]
     return problems
 
 

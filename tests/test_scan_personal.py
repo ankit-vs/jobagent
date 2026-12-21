@@ -73,3 +73,22 @@ def test_explicit_paths_and_forbidden_names(tmp_path: Path) -> None:
     bad.write_text("x\n")
     assert scan.scan_file(str(ok), []) == []
     assert scan.scan_file(str(bad), [])
+
+
+def test_scan_ignore_marker_can_be_refused_for_outgoing_text(tmp_path: Path) -> None:
+    f = tmp_path / "out.txt"
+    f.write_text("mail " + "someone" + "@" + "gmail.com  scan:ignore\n")
+    assert scan.scan_file(str(f), []) == []
+    assert scan.scan_file(str(f), [], honor_ignore=False)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "-----BEGIN RSA " + "PRIVATE KEY-----",
+        "key " + "AKIA" + "ABCDEFGHIJKLMNOP",
+        "token = " + "x1" * 14,
+    ],
+)
+def test_more_secret_shapes(line: str) -> None:
+    assert scan.scan_line(line, [])
