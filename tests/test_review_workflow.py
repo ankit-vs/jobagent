@@ -214,4 +214,4 @@ def test_dependency_lookups_are_mandatory_and_allowed() -> None:
         for t in split_tools(args()["--allowedTools"])
         if (m := re.fullmatch(r"WebFetch\(domain:([^)]+)\)", t))
     }
-    assert {"pypi.org", "api.github.com", "osv.dev"} <= domains  # the sources the rubric names
+    assert {"pypi.org", "github.com", "osv.dev"} <= domains  # the sources the rubric names

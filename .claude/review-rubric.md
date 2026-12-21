@@ -69,12 +69,17 @@ guess.
 any `requirements*.txt`, a lock file, a GitHub Action `uses:` line, a pinned tool or model name), look
 up every such package before you write the answer. Use the version-specific PyPI JSON
 (`https://pypi.org/pypi/NAME/VERSION/json`, whose `vulnerabilities` list names known CVEs and the
-fixed version, and `https://pypi.org/pypi/NAME/json` for the latest release), then GitHub advisories
-or OSV if that fails, then WebSearch. Fill one `currency` entry per package, with the source URL.
+fixed version, and `https://pypi.org/pypi/NAME/json` for the latest release). For an Action, its
+release page (`https://github.com/OWNER/REPO/releases/tag/TAG`) and, to confirm a pinned SHA, the
+commit page (`https://github.com/OWNER/REPO/commit/SHA`). Then `osv.dev`, then WebSearch.
+`api.github.com` has been refused by WebFetch in CI, so do not depend on it.
+Fill one `currency` entry per package, with the source URL.
 Memory never fills `current`; a CVE you only recall goes in `not_checked`, not in a finding.
 If every route fails, put the tool, the URL and the exact error text in `not_checked` so the
 maintainer can see why. "No web lookup was done" with no attempt and no error is not acceptable
-when the lookup tools are available. Propose a newer library, algorithm, technique or API only with a concrete gain (security fix,
+when the lookup tools are available.
+
+Propose a newer library, algorithm, technique or API only with a concrete gain (security fix,
 removed deprecation, measured speed, less code), its source, cost, risk, rollback and the test that
 would prove it. Prefer maintained, typed, permissively licensed, widely used options. Compromised or
 legacy solutions (known advisories, yanked releases, abandoned packages, end-of-life runtimes,
