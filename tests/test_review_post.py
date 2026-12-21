@@ -107,23 +107,78 @@ def test_load_rejects_bad_files(tmp_path: Path) -> None:
 # --- sanitising ----------------------------------------------------------------------------
 
 
-def test_images_html_and_suggestions_cannot_act_when_rendered() -> None:
-    out = rp.sanitize(
-        "![x](https://evil.test/a.png?q=1) <img src=x onerror=1> ```suggestion\nx\n```"
-    )
-    assert "![" not in out and "evil.test" not in out
-    assert "<img" not in out and "&lt;img" in out
+ZW = "\u200b"
+BYPASSES = [
+    "[a[b]](https://evil.test/p.png?d=1)",  # image or link with nested brackets
+    '[x](https://evil.test/a "t")',  # link with a title
+    "[go][r]\n\n[r]: //evil.test/a",  # reference link, protocol-relative definition
+    "[r]:<https://evil.test/a>\n![img][r]",
+    "![x](https://evil.test/a.png?q=1)",
+    "![x]\n[x]: https://evil.test/a.png",
+    "[x]: <https://evil.test/a>",
+    "[^1]: https://evil.test/a",
+    "\\\\[x](https://evil.test/a)",  # backslashes before a bracket
+    "[x] (https://evil.test/a)",
+    "[x]\n(https://evil.test/a)",
+]
+
+
+@pytest.mark.parametrize("text", BYPASSES)
+def test_no_pattern_of_brackets_can_form_a_link_or_an_image(text: str) -> None:
+    out = rp.sanitize(text)
+    assert "evil.test" not in out or "](" not in out.replace("]" + ZW, "")
+    # every closing bracket is followed by the invisible break, so `](`, `][` and `]:` cannot occur
+    assert "](" not in out and "][" not in out and "]:" not in out
+    assert all(out[i + 1 : i + 2] == ZW for i, ch in enumerate(out) if ch == "]")
+    # and no URL on a foreign host survives as text either
+    assert "evil.test" not in out
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "HTTPS://evil.test/a",
+        "Https://EVIL.test/a",
+        "www.evil.test/a",
+        "http://pypi.org/a",  # not https
+        "ftp://pypi.org/a",
+        "https://github.com:x" + "@" + "evil.test/a",  # userinfo in front of another host
+        "https://pypi.org" + "@" + "evil.test/a",
+        "https://pypi.org:8443/a",
+        "https://pypi.org.evil.test/a",
+        "https://evil.test/https://pypi.org/",
+        "https://p\u0443pi.org/a",  # Cyrillic look-alike letter
+    ],
+)
+def test_urls_not_on_a_reference_host_are_removed(url: str) -> None:
+    out = rp.sanitize(f"see {url} and ({url}) done")
+    assert "evil" not in out and "(link removed)" in out
+    assert "pypi.org" not in out.replace("pypi.org/a", "")  # no partial survivor
+
+
+def test_urls_on_reference_hosts_are_kept() -> None:
+    for url in (
+        "https://pypi.org/project/pydantic/",
+        "https://OSV.dev/list?q=1",
+        "https://api.osv.dev/x",
+    ):
+        keep = url if url.islower() else url
+        assert rp.sanitize(f"see {url}.").startswith(f"see {keep}")
+
+
+def test_html_and_suggestion_blocks_cannot_act_when_rendered() -> None:
+    out = rp.sanitize("<img src=x onerror=1> <a href=x>y</a> ```suggestion\nx\n```")
+    assert "<img" not in out and "<a " not in out and "&lt;img" in out
     assert "```suggestion" not in out
 
 
-def test_links_are_kept_only_for_reference_hosts() -> None:
-    ok = "[PyPI](https://pypi.org/project/pydantic/) and https://osv.dev/list"
-    assert rp.sanitize(ok) == ok
-    out = rp.sanitize("[click](https://evil.test/x) https://evil.test/y?s=1")
-    assert "evil.test" not in out
-    assert "click (link removed)" in out
-    assert rp.sanitize("[x](http://pypi.org/a)").startswith("x (link removed)")  # http, not https
-    assert "evil" not in rp.sanitize("[a](https://pypi.org.evil.test/)")
+def test_paths_in_the_summary_are_plain_paths_only() -> None:
+    assert rp.safe_path("src/jobagent/a b.py") == "src/jobagent/a b.py"
+    for bad in ("../x", "a/../b", "[x](https://evil.test)", "a`b", "<x>", "a\nb", "", "x" * 301):
+        assert rp.safe_path(bad) == ""
+    data = rp.validate(review(findings=[finding(line=99, path="[x](https://evil.test/p.png)")]))
+    body = rp.build(data, {}, SHA)["body"]
+    assert "evil.test" not in body
 
 
 def test_mentions_and_control_characters_are_neutralised() -> None:

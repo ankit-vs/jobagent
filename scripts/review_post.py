@@ -26,6 +26,7 @@ import sys
 import tempfile
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 MARK = "Independent review by Claude (action)"
 SEVERITIES = ("high", "medium", "low", "idea")
@@ -57,9 +58,11 @@ EXTRA_SECRETS = re.compile(
     r"sk-ant-[A-Za-z0-9_-]{8,}|gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}"
     r"|AIza[0-9A-Za-z_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}"
 )
-IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)|!\[[^\]]*\]\[[^\]]*\]")
-LINK = re.compile(r"\[([^\]]*)\]\((\S+?)\)")
-URL = re.compile(r"https?://[^\s<>)\]]+")
+# Anything GitHub turns into a link: a scheme URL (any letter case) or a `www.` address.
+URL = re.compile(
+    r"(?i)(?:\b(?:[a-z][a-z0-9+.-]*://|www\.)|(?<![\w:/.])//(?=[\w-]+\.[a-z]))[^\s<>()\[\]\"'`\u200b]+"
+)
+SAFE_PATH = re.compile(r"[\w.@+ /-]{1,300}")
 TAG = re.compile(r"<[^>]*>?")
 MENTION = re.compile(r"(?<![\w`])@(?=[A-Za-z0-9])")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
@@ -186,34 +189,41 @@ def validate(data: dict[str, Any]) -> dict[str, Any]:
 # --- sanitising -----------------------------------------------------------------------------
 
 
-def _host(url: str) -> str:
-    match = re.match(r"https://([^/:?#\s]+)", url)
-    return match.group(1).lower() if match else ""
+def _allowed(url: str) -> bool:
+    """True for an https URL on a reference host: no userinfo, no port, no look-alike host."""
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname, parts.port
+    except ValueError:
+        return False
+    return (
+        parts.scheme == "https"
+        and host in ALLOWED_LINK_HOSTS
+        and parts.username is None
+        and parts.password is None
+        and port is None
+        and "@" not in parts.netloc
+    )
 
 
 def sanitize(text: str) -> str:
-    """Make model text safe to render in a public comment (nothing fetches, notifies or acts)."""
+    """Make model text safe to render in a public comment (nothing fetches, notifies or acts).
+
+    Markdown link and image syntax is made impossible, not filtered: a zero-width space after every
+    closing bracket breaks `](`, `][` and `]:` (inline links, reference links, definitions), so no
+    pattern of brackets can build an image or a link. What is left are bare URLs, kept only for
+    reference hosts.
+    """
     text = CONTROL.sub("", text.replace("\r", ""))
-    text = IMAGE.sub("[image removed]", text)
-    text = text.replace("```suggestion", "```text")
-
-    def keep_link(match: re.Match[str]) -> str:
-        label, url = match.group(1), match.group(2)
-        return (
-            f"[{label}]({url})" if _host(url) in ALLOWED_LINK_HOSTS else f"{label} (link removed)"
-        )
-
-    text = LINK.sub(keep_link, text)
-
-    def keep_url(match: re.Match[str]) -> str:
-        url = match.group(0)
-        return url if _host(url) in ALLOWED_LINK_HOSTS else "(link removed)"
-
-    # Bare URLs only; markdown links were handled above and their URLs are already allowed or gone.
-    parts = re.split(r"(\]\([^)]*\))", text)
-    text = "".join(p if p.startswith("](") else URL.sub(keep_url, p) for p in parts)
+    text = text.replace("]", "]\u200b").replace("```suggestion", "```text")
+    text = URL.sub(lambda m: m.group(0) if _allowed(m.group(0)) else "(link removed)", text)
     text = TAG.sub(lambda m: m.group(0).replace("<", "&lt;").replace(">", "&gt;"), text)
     return MENTION.sub("@\u200b", text)
+
+
+def safe_path(path: str) -> str:
+    """A file path for the summary, or an empty string if it holds anything but path characters."""
+    return path if SAFE_PATH.fullmatch(path) and ".." not in path.split("/") else ""
 
 
 def _scanner() -> Any:
@@ -259,14 +269,19 @@ def commentable_lines(patch: str) -> set[int]:
 
 
 def finding_text(f: dict[str, Any]) -> str:
+    """The comment text. Only the marker is ours; every model-written part is sanitised."""
     flags = f["confidence"] + (", pre-existing" if f["pre_existing"] else "")
-    parts = [f"[claude-review - {f['severity']}] ({flags}) **{f['title']}**", "", f["detail"]]
+    parts = [
+        f"[claude-review - {f['severity']}] ({flags}) **{sanitize(f['title'])}**",
+        "",
+        sanitize(f["detail"]),
+    ]
     if f["evidence"]:
-        parts += ["", f"Evidence: {f['evidence']}"]
+        parts += ["", "Evidence: " + sanitize(f["evidence"])]
     if f["suggestion"]:
-        parts += ["", f"Suggested fix: {f['suggestion']}"]
+        parts += ["", "Suggested fix: " + sanitize(f["suggestion"])]
     if f["sources"]:
-        parts += ["", "Sources: " + ", ".join(f["sources"])]
+        parts += ["", "Sources: " + sanitize(", ".join(f["sources"]))]
     return "\n".join(parts)
 
 
@@ -274,11 +289,12 @@ def build(review: dict[str, Any], patches: dict[str, set[int]], sha: str) -> dic
     """Return the review payload: clean text, inline comments on changed lines, rest in the body."""
     inline, outside = [], []
     for f in review["findings"]:
-        text = sanitize(finding_text(f))
+        text = finding_text(f)
         if f["path"] and f["line"] in patches.get(f["path"], set()):
             inline.append({"path": f["path"], "line": f["line"], "side": "RIGHT", "body": text})
         else:
-            where = f"`{f['path']}:{f['line']}` " if f["path"] else ""
+            path = safe_path(f["path"])
+            where = f"`{path}:{f['line']}` " if path else ""
             outside.append(f"- {where}{text}".replace("\n\n", "\n  "))
     counts = {s: sum(1 for f in review["findings"] if f["severity"] == s) for s in SEVERITIES}
     verdict = "blocking issues" if review["verdict"] == "blocking_issues" else "no blocking issues"
