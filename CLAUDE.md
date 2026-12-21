@@ -34,24 +34,16 @@ Without `JOBAGENT_BROWSER_TESTS=1` the browser tests are skipped (run the whole 
 and any `agent` command that opens Chrome act on the user's real LinkedIn account: don't run them
 unless asked.
 
-## Layout (dependencies point downward only)
+## Layout
 
-```
-cli.py                      argparse parser + main only
-cli_admin / cli_linkedin / cli_m2 / cli_form / cli_profile / cli_setup / cli_apply / cli_ai / cli_interactive   commands: parse args, print
-cli_runtime (exit codes, _guarded, limits)  cli_common (connect_ready)  prompts  engine/render
-engine/    pure logic on snapshot dicts: analyzer, scoring, skills, locations, seniority, jd_analysis,
-           detect (ATS), matching, submission, skiplist, learn, llm_answers, form pipeline: fields -> rules -> values (Resolver) -> plan -> executor -> ufe
-ats/       Adapter base + greenhouse (where the form is, how to open it, fill_allowed)
-browser/   everything touching a live page: session, pacing, budget, saved_jobs, job_page,
-           apply_nav, did_you_apply, form_extract/form_snapshot/form_values, selectors (+ embedded page JavaScript)
-llm/       optional Gemini/Mistral client (fit scoring, answer drafting); API key in macOS Keychain (or env JOBAGENT_LLM_API_KEY)
-profile/   pydantic models (extra=forbid) + stores for profile.yaml / answers.yaml
-repo.py db.py state_machine.py config.py paths.py runctx.py lock.py   persistence, config, run lifecycle
-```
-
-`docs/ARCHITECTURE.md` has step-by-step recipes for: new intent, profile field, ATS adapter, CLI
-command, DB migration. Follow them.
+In one line: `cli*` (commands, print only) sit on top of `engine/` (pure logic), `ats/`, `browser/`
+(live page), `llm/` and `profile/`, which sit on `repo` / `db` / `config`. Only one import rule is
+enforced (`lint-imports`): `engine/` imports no `cli*` and no Playwright. The rest is convention;
+the known exceptions are in `src/jobagent/engine/CLAUDE.md`. The repo map, layer diagram and
+extension recipes (new intent, profile field, ATS adapter, CLI command, DB migration) are in
+`docs/ARCHITECTURE.md`: follow them. Generated module and command lists: `docs/SCHEMA.md`. Lessons
+for a folder live next to it: `src/jobagent/browser/CLAUDE.md`, `src/jobagent/engine/CLAUDE.md`,
+`tests/CLAUDE.md`; verify-script rules are in `.claude/commands/verify-guide.md`.
 
 ## Rules that matter
 
@@ -73,7 +65,7 @@ command, DB migration. Follow them.
   follows automatically. Add a migrate-from-previous test. Tests must not hard-code versions.
 - CLI: `cmd_x(args) -> int`, registered in its module's `add_parsers`. Exit codes are a contract:
   0 ok, 1 error, 2 not logged in, 3 blocked, 4 stopped, 5 another run active. `--json` output must
-  contain no banners. Anything that opens Chrome goes through `cli_runtime._guarded` (lock, STOP file).
+  contain no banners. Anything that opens Chrome goes through `cli_runtime.guarded` (lock, STOP file).
 - New ATS adapters start with `fill_allowed = False`; only Greenhouse may fill without `--any-host`.
 - LinkedIn actions are paced (`config.json` `pacing`) with per-run/per-day page caps; stop on any
   throttle or challenge page. Don't weaken these.
