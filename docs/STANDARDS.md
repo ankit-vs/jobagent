@@ -52,9 +52,29 @@ feature in one version.
 ## Security
 No personal values or secrets in code, tests, docs, logs or error messages (plans and logs carry
 intents and source refs). Parameterised SQL only; the string-built queries bandit flags must use a
-placeholder list built from `?`. No unsafe parsing of untrusted XML or URLs. Hashes used for ids
-pass `usedforsecurity=False`. Dependencies are audited (`pip-audit`) and updated through reviewed
-pull requests, never silently, because a Playwright update can break selectors.
+placeholder list built from `?`. No unsafe parsing of untrusted XML, YAML (`safe_load` only) or URLs.
+`subprocess` without `shell=True`; paths from outside are resolved and checked. Hashes used for ids
+pass `usedforsecurity=False`. Page text and job text are untrusted input; LLM output is validated
+(pydantic) and never used to decide an action.
+
+## Dependencies and supply chain
+- A new dependency needs a reason (no standard-library or existing-dependency alternative), a
+  maintained project, a permissive licence and the right owner. Say so in the PR.
+- Dependencies are audited (`pip-audit`) and updated through reviewed pull requests, never silently,
+  because a Playwright update can break selectors. Pick versions from the package index or release
+  notes, not from memory; prefer current, maintained, typed libraries over legacy ones.
+- GitHub Actions are pinned to a full commit SHA (a tag can be repointed; keep the version in a
+  comment so Dependabot can update it), with the least `permissions` that work. Never use
+  `pull_request_target` to run PR code. `review.yml` is pinned; `check.yml` and any other workflow
+  still use tags (open item in the engineering backlog of the project tracker).
+
+## Performance and reliability
+- Judge efficiency by real sizes (about 150 jobs, 50 form fields): no N+1 queries, an index for each
+  hot lookup, short transactions, and no extra LinkedIn page loads (they count against the caps).
+  Wait for a condition, never a fixed sleep, except pacing that is meant to be slow.
+- Every network call and page wait has a timeout; retries are bounded with backoff; a re-run never
+  duplicates work; resources are closed with context managers; exceptions are handled or re-raised,
+  never swallowed; exit codes and `--json` output stay a contract.
 
 ## Review cadence
 `/review` (diff mode) before a push; `/review audit` at each milestone close or when asked. For an
@@ -62,3 +82,7 @@ independent review, open a separate chat and run `/review-pr N`: it posts findin
 comments. You read and edit them; then `/address-review N` in the development chat fixes each one,
 replies with the commit and resolves the thread. Findings
 are proposals: the user decides, and each accepted one is its own change with tests.
+
+The rubric the reviewer applies (correctness, security, LLM use, supply chain, necessity,
+efficiency, reliability, design, tests, docs, currency of libraries and techniques) lives in
+`.claude/agents/reviewer.md`. Both reviews use it; `docs/RELEASE.md` says how they differ.

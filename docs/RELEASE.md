@@ -60,21 +60,54 @@ development chat. Branch protection on `main` requires every conversation to be 
 `scripts/pr_guard.py`, which shows only trusted accounts' review text, refuses forks and other authors
 (static review only) and posts COMMENT reviews that carry the marker and pass the personal-data scan.
 
+### The two reviews
+| | `/review-pr N` (separate chat) | `review.yml` (GitHub Action) |
+|---|---|---|
+| Runs | When you ask | Once, when a PR is opened, reopened or marked ready |
+| Who posts | Your account, `Independent review by Claude (/review-pr)` | `github-actions[bot]`, `Independent review by Claude (action)`, via `scripts/review_post.py` |
+| Output | One review: summary and inline comments | One review: summary and inline comments |
+| Reads | Whole checkout, shell | Whole checkout (read, grep, glob) and the PR diff in `.review/` |
+| Runs tools | `check.sh`, bandit, pip-audit, `pip list --outdated` | None (CI `check` already runs them) |
+| Web | Any page | Search, and fetch from a fixed list of reference sites |
+| Library and version currency | Looked up on the web | Looked up on the web (PyPI, OSV, release notes) |
+| Trusted by `/address-review` | Yes (your account, and you edit it first) | No: nobody reads it before it is posted |
+| Cost | Your Claude usage | Your token, per run (max 40 turns, 30 minutes) |
+
+Both apply `.claude/review-rubric.md`; the action reads the copy on the PR's base branch, so a PR
+cannot weaken the rules it is reviewed by. Pushing a new commit does not re-review: close and reopen
+the PR, or run `/review-pr N`.
+
 ## CI
 `.github/workflows/check.yml` (jobs `check` and `security`) runs on every pull request, and on pushes to
 `main` and milestone branches. Pushes to `chore/`, `feat/` and `fix/` branches are not run twice: their
 pull request run is the check.
 
 ## Automatic review (optional)
-`.github/workflows/review.yml` has the Claude Code GitHub app post a static review when a PR is opened.
-Setup once: repo Settings, Secrets and variables, Actions, add `CLAUDE_CODE_OAUTH_TOKEN` (made with
-`claude setup-token` on your Mac; or switch the workflow to `anthropic_api_key`). Not a required check. It skips draft PRs and runs on `opened` and `ready_for_review` only, so it does
-not re-review pushes (to re-review: close and reopen the PR, or run `/review-pr N`). It runs the workflow
-file of the PR's own head, so add collaborators only deliberately.
-The bot's comments are advice, not input for `/address-review` (which acts only on the owner's account,
-and a bot account is deliberately not trusted: its text could be influenced by the PR). To adopt a
-finding, tell the development chat which ones to fix, or re-post them with `/review-pr N`.
-Whether it uses our `reviewer` agent is unverified: look at its first review.
+`.github/workflows/review.yml` (set up once: repo Settings, Secrets and variables, Actions, add
+`CLAUDE_CODE_OAUTH_TOKEN`, made with `claude setup-token` on your Mac; better a dedicated API key with
+a spend limit as `anthropic_api_key`). Not a required check: a skipped run is green. Two jobs:
+- **review** holds the Claude token and can only read: no shell, no file writes, no GitHub write token.
+  It may search the web and fetch pages from the reference sites listed in the workflow. Its only
+  output is one JSON object that matches a schema.
+- **post** holds no Claude token. `scripts/review_post.py` (from the base commit) validates the JSON,
+  removes images, HTML, links to other hosts, suggestion blocks and mentions, refuses text that holds
+  a secret or personal data, and posts ONE review with event COMMENT.
+
+Why web access is acceptable here: the PR text and the fetched pages are untrusted, so a hijacked
+review can at worst produce a wrong or empty review. It has no tool to write, run or send anything
+except fetches to the listed sites, and every word it outputs is checked before it is public.
+Residual risks: a wrong review (read it as advice), spent tokens, and the Claude token itself if the
+model could read it (denied paths, the action's environment scrub, and a revocable key limit this).
+Keep it that way: tests/test_review_workflow.py fails if a tool, permission, domain or unpinned
+action is added. Add a network egress allowlist (a hardened runner) if you want a second layer.
+
+Gaps: the action skips itself, and still ends green, when `review.yml` is missing from or differs
+from the copy on the default branch (`main`) and the OIDC path is used; this workflow passes its own
+read-only `github_token`, which should avoid that check (unverified until its first run). The action
+posts nothing by itself: if no review comment appears, open the run's log. The bot's review is advice,
+not input for `/address-review` (it acts only on your account, because bot text is posted unread and
+could be shaped by the PR or a fetched page). To adopt a finding, tell the development chat which
+ones to fix, or re-post them with `/review-pr N`.
 
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and

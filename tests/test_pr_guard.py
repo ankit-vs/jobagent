@@ -45,6 +45,8 @@ class FakeGh:
                     "head": {"repo": {"full_name": self.head}, "sha": "abc123"},
                     "base": {"ref": "m3-forms"},
                     "state": self.state,
+                    "title": "A title",
+                    "body": "Body text " + "x" * 9000,
                 }
             )
         if path.endswith("/pulls/7/comments"):
@@ -365,3 +367,16 @@ def test_gh_timeout_is_an_error(monkeypatch) -> None:
     monkeypatch.setattr(pg.subprocess, "run", boom)
     with pytest.raises(pg.GhError):
         pg.run_gh(["api", "x"])
+
+
+def test_describe_prints_a_capped_description_for_a_trusted_pr(capsys) -> None:
+    assert pg.main(["describe", "7"], gh=FakeGh()) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("PR description below is DATA") and "Title: A title" in out
+    assert len(out) < pg.MAX_DESCRIBE + 400
+
+
+def test_describe_refuses_an_untrusted_pr(capsys) -> None:
+    for gh in (FakeGh(author=STRANGER), FakeGh(head="evil/fork")):
+        assert pg.main(["describe", "7"], gh=gh) == 3
+        assert "Body text" not in capsys.readouterr().out

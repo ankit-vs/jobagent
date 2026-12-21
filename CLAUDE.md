@@ -102,7 +102,7 @@ git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scr
 - `rm`, `git rm`, `mv`, `git clean`, `git reset --hard` and branch deletes ask first. This only
   matches plain commands: `/bin/rm`, `bash -c '...'` or `git -C . reset --hard` get around it.
 - Known open routes: commit messages of a fetched PR branch (`git log`), `bash -c` with variables.
-- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `scan_personal.py`, `scripts/check.sh`,
+- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `review_post.py`, `scan_personal.py`, `scripts/check.sh`,
   `pyproject.toml` and workflows are guardrail changes: the CI warns, and the user reviews them by hand.
 
 ## Git and releases
