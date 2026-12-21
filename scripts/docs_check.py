@@ -272,7 +272,7 @@ def changed(root: Path, base: str | None) -> list[tuple[str, str]]:
 
 
 def annotation(message: str) -> str:
-    """A GitHub ::warning line; file names come from the PR, so escape what could end the command."""
+    """A GitHub ::warning line; file names come from the PR, so newlines are escaped."""
     safe = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     return f"::warning title=Docs to update::{safe}"
 
