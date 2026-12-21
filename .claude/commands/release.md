@@ -9,7 +9,8 @@ Prepare version $ARGUMENTS on the current milestone branch.
 2. Update, in this order: `VERSION` and `src/jobagent/__init__.py` (same number), the top entry of
    `CHANGELOG.md`, `UPDATE_NOTES.md` (all sections), tests for each fix or feature, and
    `scripts/verify_<milestone>.sh`. Then each "when affected" file in RELEASE.md that applies.
-3. Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1 pytest` if browser code changed) and
+3. Run `python scripts/docs_check.py --reminders-only --base origin/main` and handle each line (update
+   the doc, or say why it needs no change). Then run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1 pytest` if browser code changed) and
    `python scripts/scan_personal.py`.
 4. Report which files were updated and which needed no change, and what was and was NOT verified.
 5. Do not commit or push. Wait for the user to ask. Commit message: `v$ARGUMENTS: type: summary`.

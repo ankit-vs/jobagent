@@ -11,7 +11,8 @@ is answered Yes only for VERIFIED jobs. Auto-submit is not built; don't add it u
 
 **Read first when relevant:** `docs/STANDARDS.md` (design and coding standards, the review rubric),
 `docs/DECISIONS.md` (every D-xx cited in code comments), `docs/RELEASE.md` (release format),
-`docs/ARCHITECTURE.md` (repo map, extension recipes), `docs/SCHEMA.md` (generated: DB tables, states,
+`docs/ARCHITECTURE.md` (repo map, extension recipes), `docs/DEVELOPMENT.md` (where to look, vocabulary,
+debugging a live failure, cloud-sandbox quirks), `docs/SECURITY.md` (trust model), `docs/SCHEMA.md` (generated: DB tables, states,
 CLI commands, config and profile models, module map; regenerate with `python scripts/gen_schema_doc.py`). Guardrails live in `.claude/` (permissions, hooks,
 slash commands `/release`, `/verify-guide`, `/review`, `/review-pr`, `/address-review`,
 `/close-version`, subagent `reviewer`).
@@ -22,7 +23,8 @@ the options instead of guessing. Never delete or move files without asking first
 
 ```bash
 source .venv/bin/activate          # venv already exists; else: python3.12 -m venv .venv && pip install -e '.[dev]'
-bash scripts/check.sh              # quality gate: ruff check, ruff format --check, mypy, import contract, pytest. Run before finishing.
+bash scripts/check.sh              # quality gate: ruff, format, mypy, import contract, pytest (incl. docs checks); then lists docs still to update. Run before finishing.
+python scripts/docs_check.py --reminders-only   # which docs your changes still need (also printed by check.sh)
 bash scripts/setup_dev.sh          # once per clone: venv, dev install, git pre-commit hook, local blocklist template
 python scripts/scan_personal.py    # personal-data and secret scan (CI runs it too); see Personal data
 pytest tests/test_m3_engine.py -k some_name     # single test file / test
@@ -102,8 +104,12 @@ git hook: `bash scripts/setup_dev.sh` enables it (`git config core.hooksPath scr
 - `rm`, `git rm`, `mv`, `git clean`, `git reset --hard` and branch deletes ask first. This only
   matches plain commands: `/bin/rm`, `bash -c '...'` or `git -C . reset --hard` get around it.
 - Known open routes: commit messages of a fetched PR branch (`git log`), `bash -c` with variables.
-- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `review_post.py`, `scan_personal.py`, `scripts/check.sh`,
-  `pyproject.toml` and workflows are guardrail changes: the CI warns, and the user reviews them by hand.
+- Documentation stays in step by script: `scripts/docs_check.py` (in pytest and CI) fails on an unnamed
+  script or workflow, an unknown D-xx, a dead path in the docs, a version missing from the changelog
+  or a guardrail file the CI warning misses; its reminder list is the docs to update. Do not turn a
+  check off to make it pass; fix the doc. Design decisions get a D-xx; the project tracker is by hand.
+- Changes to `.claude/`, `scripts/hooks/`, `pr_guard.py`, `review_post.py`, `scan_personal.py`, `docs_check.py`,
+  `scripts/check.sh`, `pyproject.toml`, `scripts/setup_dev.sh` and workflows are guardrail changes: the CI warns, and the user reviews them by hand.
 
 ## Git and releases
 

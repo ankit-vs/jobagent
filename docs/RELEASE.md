@@ -103,7 +103,7 @@ action is added. Add a network egress allowlist (a hardened runner) if you want 
 
 Gaps: the action skips itself, and still ends green, when `review.yml` is missing from or differs
 from the copy on the default branch (`main`) and the OIDC path is used; this workflow passes its own
-read-only `github_token`, which should avoid that check (unverified until its first run). The action
+read-only `github_token`, which avoids that check (it ran on PRs whose base was not `main`). The action
 posts nothing by itself: if no review comment appears, open the run's log. The bot's review is advice,
 not input for `/address-review` (it acts only on your account, because bot text is posted unread and
 could be shaped by the PR or a fetched page). To adopt a finding, tell the development chat which
@@ -112,4 +112,5 @@ ones to fix, or re-post them with `/review-pr N`.
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and
 `python scripts/scan_personal.py`. Review the diff for personal data: this repo is public. Run
-`/review` for a diff review. Tell the user which files were updated and which needed no change.
+`/review` for a diff review. Run `python scripts/docs_check.py --reminders-only --base origin/main`
+and handle each line. Tell the user which files were updated and which needed no change.

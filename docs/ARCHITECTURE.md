@@ -8,11 +8,16 @@ only in `~/.job-agent/profile.yaml` and `answers.yaml` (never in code, docs, pac
 ```
 src/jobagent/   the package (module map and purposes: docs/SCHEMA.md, generated)
 tests/          pytest; fixtures/ holds synthetic HTML; browser tests need JOBAGENT_BROWSER_TESTS=1
-scripts/        check.sh (quality gate), verify_m*.sh (milestone checks), scan_personal.py,
-                setup_dev.sh, gen_schema_doc.py, hooks/ (Claude hooks), githooks/ (git hook)
-docs/           ARCHITECTURE (this), SCHEMA (generated), STANDARDS, DECISIONS, RELEASE, changelog/
-.claude/        permissions and hooks (settings.json), slash commands, the reviewer subagent
-.github/        CI (check, security), Dependabot, PR template
+scripts/        check.sh (quality gate), verify_m*.sh (milestone checks), scan_personal.py (personal data),
+                docs_check.py (documentation drift), pr_guard.py (the only route to PR review text),
+                review_post.py (posts the action's review), setup_dev.sh, gen_schema_doc.py,
+                hooks/ (pre_bash.py, post_edit.py: Claude hooks), githooks/ (git pre-commit)
+docs/           ARCHITECTURE (this), SCHEMA (generated), STANDARDS, DECISIONS, RELEASE, DEVELOPMENT,
+                SECURITY, changelog/
+.claude/        settings.json (permissions, hooks), commands/ (slash commands), agents/reviewer.md,
+                review-rubric.md (review rules shared by all reviews), hooks/review_web_guard.py
+.github/        workflows/check.yml (CI), workflows/review.yml (automatic review), dependabot.yml,
+                pull_request_template.md
 CLAUDE.md       rules for coding agents (read first; folder lessons in the nested CLAUDE.md files of
                 src/jobagent/browser, src/jobagent/engine and tests)    README.md   install and commands
 CHANGELOG.md    current milestone                       UPDATE_NOTES.md   notes for the current version
@@ -122,7 +127,9 @@ bump `LATEST_VERSION`, add a test that migrates from the previous version.
 
 ## Quality gate
 
-`bash scripts/check.sh` = ruff + ruff format --check + mypy (config in `pyproject.toml`) + pytest.
+`bash scripts/check.sh` = ruff + ruff format --check + mypy (config in `pyproject.toml`) + import contract
+(`lint-imports`) + pytest (which includes the documentation checks of `scripts/docs_check.py`), then it
+prints the docs your changes still seem to need.
 `JOBAGENT_BROWSER_TESTS=1` adds the headless-Chrome tests on synthetic pages. Complexity ratchet:
 ruff `C901` max 20. Lessons that shaped the rules: nested `CLAUDE.md` files in `src/jobagent/browser/`,
 `src/jobagent/engine/` and `tests/` (loaded when you work in those folders); process lessons are in
