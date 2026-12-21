@@ -65,8 +65,8 @@ pass `usedforsecurity=False`. Page text and job text are untrusted input; LLM ou
   notes, not from memory; prefer current, maintained, typed libraries over legacy ones.
 - GitHub Actions are pinned to a full commit SHA (a tag can be repointed; keep the version in a
   comment so Dependabot can update it), with the least `permissions` that work. Never use
-  `pull_request_target` to run PR code. `review.yml` is pinned; `check.yml` and any other workflow
-  still use tags (open item in the engineering backlog of the project tracker).
+  `pull_request_target` to run PR code. Every workflow is pinned and read-only by default
+  (`tests/test_workflows.py` fails on a tag, a missing version comment or `pull_request_target`).
 
 ## Performance and reliability
 - Judge efficiency by real sizes (about 150 jobs, 50 form fields): no N+1 queries, an index for each

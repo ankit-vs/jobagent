@@ -92,3 +92,10 @@ def test_scan_ignore_marker_can_be_refused_for_outgoing_text(tmp_path: Path) -> 
 )
 def test_more_secret_shapes(line: str) -> None:
     assert scan.scan_line(line, [])
+
+
+def test_a_pinned_commit_sha_is_not_a_phone_number_but_a_real_number_next_to_it_is() -> None:
+    sha = "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # its digits look like a mobile number
+    assert scan.scan_line(f"uses: actions/setup-python@{sha} # v7.1.0", []) == []
+    assert scan.scan_line(f"uses: x@{sha} call +91 " + A + B + " " + C, [])
+    assert scan.scan_line("id " + "7354" + "476588", [])  # ten plain digits are still caught
