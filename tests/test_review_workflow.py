@@ -198,3 +198,20 @@ def test_post_job_runs_the_checked_script() -> None:
 def test_prompt_points_at_files_that_exist(name: str) -> None:
     assert f".claude/{name}" in claude_step()["with"]["prompt"]
     assert (ROOT / ".claude" / name).is_file()
+
+
+def test_dependency_lookups_are_mandatory_and_allowed() -> None:
+    """A probe PR once passed with 'no web lookup was done' for two old pins (D-review)."""
+    prompt = claude_step()["with"]["prompt"]
+    assert "MUST look each one up" in prompt
+    assert "not_checked" in prompt
+    rubric = (ROOT / ".claude" / "review-rubric.md").read_text(encoding="utf-8")
+    assert "Lookups are mandatory" in rubric
+    assert "pypi.org/pypi/NAME/VERSION/json" in rubric
+    assert "exact error text" in rubric
+    domains = {
+        m.group(1)
+        for t in split_tools(args()["--allowedTools"])
+        if (m := re.fullmatch(r"WebFetch\(domain:([^)]+)\)", t))
+    }
+    assert {"pypi.org", "api.github.com", "osv.dev"} <= domains  # the sources the rubric names

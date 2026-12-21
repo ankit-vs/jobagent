@@ -63,7 +63,18 @@ CVEs, the official docs or changelog for deprecations, and the model provider's 
 retirement dates. Report: current stable version and its date, the project's floor and whether it
 contains known CVEs or is yanked, deprecations that affect us, Python 3.12 support, licence, last
 release and archived or abandoned status. A version you could not look up is "unverified", not a
-guess. Propose a newer library, algorithm, technique or API only with a concrete gain (security fix,
+guess.
+
+**Lookups are mandatory, not optional.** If the diff adds or changes a dependency (`pyproject.toml`,
+any `requirements*.txt`, a lock file, a GitHub Action `uses:` line, a pinned tool or model name), look
+up every such package before you write the answer. Use the version-specific PyPI JSON
+(`https://pypi.org/pypi/NAME/VERSION/json`, whose `vulnerabilities` list names known CVEs and the
+fixed version, and `https://pypi.org/pypi/NAME/json` for the latest release), then GitHub advisories
+or OSV if that fails, then WebSearch. Fill one `currency` entry per package, with the source URL.
+Memory never fills `current`; a CVE you only recall goes in `not_checked`, not in a finding.
+If every route fails, put the tool, the URL and the exact error text in `not_checked` so the
+maintainer can see why. "No web lookup was done" with no attempt and no error is not acceptable
+when the lookup tools are available. Propose a newer library, algorithm, technique or API only with a concrete gain (security fix,
 removed deprecation, measured speed, less code), its source, cost, risk, rollback and the test that
 would prove it. Prefer maintained, typed, permissively licensed, widely used options. Compromised or
 legacy solutions (known advisories, yanked releases, abandoned packages, end-of-life runtimes,
