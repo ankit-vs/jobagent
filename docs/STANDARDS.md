@@ -39,7 +39,7 @@ Object-oriented where it earns its place, functional where it is simpler.
 | Factory / registry | Adapter lookup by detected ATS; LLM client by provider |
 | Strategy | Matching, submission verification per ATS, pacing policy, LLM provider |
 | Chain of responsibility | The resolver's ordered sources: profile, answer bank, skills, similar question |
-| Decorator | Cross-cutting: pacing, budgets, `_guarded`, retries, logging (decorators or context managers) |
+| Decorator | Cross-cutting: pacing, budgets, `guarded`, retries, logging (decorators or context managers) |
 | Repository | `repo.py` as repository classes behind Protocols; in-memory fakes for tests |
 | Dependency injection | Pass the DB connection, clock, LLM client, browser session and config in; compose once at the CLI entry point |
 

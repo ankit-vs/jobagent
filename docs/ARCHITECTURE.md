@@ -13,7 +13,8 @@ scripts/        check.sh (quality gate), verify_m*.sh (milestone checks), scan_p
 docs/           ARCHITECTURE (this), SCHEMA (generated), STANDARDS, DECISIONS, RELEASE, changelog/
 .claude/        permissions and hooks (settings.json), slash commands, the reviewer subagent
 .github/        CI (check, security), Dependabot, PR template
-CLAUDE.md       rules for coding agents (read first)    README.md   install and commands
+CLAUDE.md       rules for coding agents (read first; folder lessons in the nested CLAUDE.md files of
+                src/jobagent/browser, src/jobagent/engine and tests)    README.md   install and commands
 CHANGELOG.md    current milestone                       UPDATE_NOTES.md   notes for the current version
 VERSION         same number as src/jobagent/__init__.py (tests/test_version.py checks it)
 *.example.*     safe templates (config, profile, answers); the real files live in ~/.job-agent/
@@ -27,15 +28,20 @@ whenever a migration, state, command or model changes; `tests/test_schema_doc.py
 
 ```
 cli.py (parser + main only)                                        entry point
-cli_admin.py  cli_linkedin.py  cli_m2.py  cli_form.py  cli_apply.py  cli_profile.py  cli_setup.py   commands: parse args, print
+cli_admin.py  cli_linkedin.py  cli_m2.py  cli_form.py  cli_apply.py  cli_profile.py  cli_setup.py
+cli_ai.py  cli_interactive.py                                      commands: parse args, print
 cli_runtime.py (exit codes, guarded run, limits)  cli_common.py  prompts.py  engine/render.py   shared CLI helpers
 engine/   rules -> values (resolver) -> plan -> executor -> ufe  form engine (pure logic + one executor)
           analyzer, scoring, skills, locations, similar, options, fields, intents
+          jd_analysis, seniority, detect (which ATS), learn, llm_answers
           matching (THE text/phrase/question matcher), submission (did it go through?), skiplist
 ats/      adapters (Greenhouse...): where a form is, how to open it, whether filling is allowed
-browser/  everything that touches a live page (LinkedIn reader, form extractor, pacing, session)
-profile/  pydantic models + stores for profile.yaml / answers.yaml
-repo.py db.py state_machine.py config.py paths.py runctx.py     persistence, config, run lifecycle
+browser/  everything that touches a live page: session, pacing, budget, saved_jobs, job_page,
+          apply_nav, did_you_apply, form_extract / form_snapshot / form_values, selectors (+ page JS)
+llm/      optional Gemini/Mistral client (fit scoring, answer drafting); key in macOS Keychain
+          (or env JOBAGENT_LLM_API_KEY)
+profile/  pydantic models (extra=forbid) + stores for profile.yaml / answers.yaml
+repo.py db.py state_machine.py config.py paths.py runctx.py lock.py   persistence, config, run lifecycle
 ```
 
 Rules of thumb: `engine/` never imports `cli*` or Playwright (it works on snapshot dicts, so it is
@@ -108,7 +114,7 @@ left=True)` (never hand-padded f-strings without a header row); one record is sh
 **Add a CLI command**: write `cmd_x(args) -> int` in the matching `cli_*.py`, register it in that
 module's `add_parsers`, use `cli_common.connect_ready` for database access, `engine.render`
 (`banner`, `section`, `rule`, `table`) for output, `prompts` for anything typed by the user, and
-`cli._guarded` for anything that opens Chrome. Exit codes: 0 ok, 1 error, 2 not logged in,
+`cli_runtime.guarded` for anything that opens Chrome. Exit codes: 0 ok, 1 error, 2 not logged in,
 3 blocked, 4 stopped, 5 already running. `--json` output must stay free of banners.
 
 **Add a DB column or table**: append a new migration in `db.py` (never edit an applied one),
@@ -118,9 +124,11 @@ bump `LATEST_VERSION`, add a test that migrates from the previous version.
 
 `bash scripts/check.sh` = ruff + ruff format --check + mypy (config in `pyproject.toml`) + pytest.
 `JOBAGENT_BROWSER_TESTS=1` adds the headless-Chrome tests on synthetic pages. Complexity ratchet:
-ruff `C901` max 20. Lessons that shaped the rules are in `plan/03-progress-tracker.md`.
+ruff `C901` max 20. Lessons that shaped the rules: nested `CLAUDE.md` files in `src/jobagent/browser/`,
+`src/jobagent/engine/` and `tests/` (loaded when you work in those folders); process lessons are in
+the project tracker.
 
-## Known structural debt (see plan/04-engineering-quality.md)
+## Known structural debt (the full backlog is in the project tracker)
 
 Phase B (v0.6.2) split the long functions and the old `cli.py`. What remains: command modules
 `cli_m2.py` and `cli_profile.py` still hold some business logic next to printing (candidates for an
