@@ -63,6 +63,8 @@
       "Bash(python3 scripts/pr_guard.py check *)",
       "Bash(python scripts/pr_guard.py comments *)",
       "Bash(python3 scripts/pr_guard.py comments *)",
+      "Bash(python scripts/pr_guard.py describe *)",
+      "Bash(python3 scripts/pr_guard.py describe *)",
       "Bash(python scripts/pr_guard.py files *)",
       "Bash(python3 scripts/pr_guard.py files *)",
       "Bash(python scripts/pr_guard.py show *)",

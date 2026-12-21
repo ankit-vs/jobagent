@@ -46,8 +46,9 @@ repo, and never put repository content in a URL or a search query.
 8. **Architecture and design:** layering, SOLID, dependency injection, Protocol versus abstract base
    class, patterns only where they remove a branch (`docs/STANDARDS.md`); backward compatibility of
    the DB, config and CLI.
-9. **Tests:** each fix or feature has a test that fails without it (spot-check by reverting the fix
-   when the mode allows); tests check behaviour, not implementation; error paths and the security
+9. **Tests:** each fix or feature has a test that fails without it (spot-check by reading the test
+   against the old code; you may revert the fix only in a throwaway copy of the checkout outside the
+   working directory, never in place and never in static mode); tests check behaviour, not implementation; error paths and the security
    guards are covered; no hard-coded versions, personal values or real snapshots; no flakiness.
 10. **Docs and claims:** every claim in the PR description, docs, comments and CHANGELOG matches the
     code (read the code and quote the line when it does not); decisions have a D-xx; release files
