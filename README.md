@@ -64,10 +64,11 @@ Pipeline: extract fields -> rules map each to an *intent* -> resolver supplies a
 Set `JOBAGENT_HOME` to relocate it. Personal data (`profile.yaml`), the DB and logs are never committed or shipped.
 
 ## Dev
-See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/STANDARDS.md` (coding and design standards), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments), `docs/RELEASE.md` (what every version must update) and `docs/changelog/` (closed milestones).
+See `CLAUDE.md` (rules), `docs/ARCHITECTURE.md` (layers, recipes), `docs/STANDARDS.md` (coding and design standards), `docs/DECISIONS.md` (design decisions, D-xx ids in code comments), `docs/RELEASE.md` (what every version must update) and `docs/changelog/` (closed milestones). Also `docs/DEVELOPMENT.md` (where to look, vocabulary, debugging) and `docs/SECURITY.md` (trust model, reporting).
 ```bash
 bash scripts/check.sh      # ruff, format, mypy, import contract, complexity gate (20), pytest -> CHECK OK
 python scripts/scan_personal.py   # personal-data scan (also runs in CI and as a git hook after setup_dev.sh)
+python scripts/docs_check.py      # documentation drift checks; add --reminders-only for the docs a change still needs
 bash scripts/verify_m1.sh [--live]
 bash scripts/verify_m2.sh [--live]
 bash scripts/verify_m3.sh [--live]

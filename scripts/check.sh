@@ -11,4 +11,5 @@ step ruff format --check .
 if command -v mypy >/dev/null 2>&1; then step mypy; else echo "SKIP  mypy (not installed: pip install mypy)"; fi
 if command -v lint-imports >/dev/null 2>&1; then step lint-imports; else echo "SKIP  lint-imports (not installed: pip install import-linter)"; fi
 step python -m pytest
+python scripts/docs_check.py --reminders-only || true   # advice only: docs your changes still need
 [ $FAIL -eq 0 ] && echo "CHECK OK" || { echo "CHECK FAILED"; exit 1; }

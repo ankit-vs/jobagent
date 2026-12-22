@@ -5,7 +5,8 @@ argument-hint: <version, e.g. 0.9.5>
 Only run this after the user has confirmed version $ARGUMENTS passed on their Mac. If they have not,
 stop and say so.
 
-1. Confirm CI is green on the branch and the working tree is clean.
+1. Confirm CI is green on the branch and the working tree is clean, and that
+   `python scripts/docs_check.py` prints OK.
 2. Open a pull request into `main` (`gh pr create`) with the checklist from the PR template. Ask the
    user to merge it (merge commit, not squash). Do not merge yourself and do not push to `main`.
 3. After the merge: create the annotated tag `v$ARGUMENTS` on `main`, ask the user before pushing it,
