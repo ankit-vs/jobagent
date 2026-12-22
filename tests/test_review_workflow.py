@@ -60,7 +60,9 @@ def test_every_action_is_pinned_to_a_full_commit_sha() -> None:
 
 def test_trigger_and_gate() -> None:
     assert set(TRIGGERS) == {"pull_request"}  # never pull_request_target
-    assert TRIGGERS["pull_request"]["types"] == ["opened", "reopened", "ready_for_review"]
+    assert TRIGGERS["pull_request"]["types"] == [
+        "opened", "reopened", "ready_for_review", "labeled"
+    ]  # fmt: skip
     cond = " ".join(REVIEW["if"].split())
     assert (
         "head.repo.full_name == github.repository" in cond
@@ -215,3 +217,20 @@ def test_dependency_lookups_are_mandatory_and_allowed() -> None:
         if (m := re.fullmatch(r"WebFetch\(domain:([^)]+)\)", t))
     }
     assert {"pypi.org", "api.github.com", "osv.dev"} <= domains  # the sources the rubric names
+
+
+def test_only_the_review_label_reruns_it_and_other_labels_cannot_cancel_a_run() -> None:
+    assert "label.name == 'review'" in " ".join(REVIEW["if"].split())
+    group = WF["concurrency"]["group"]
+    assert "label.name != 'review'" in group and "github.run_id" in group
+
+
+def test_post_job_passes_the_run_id_and_only_removes_the_review_label() -> None:
+    post_step = next(
+        s for s in POST["steps"] if s.get("run", "").startswith("python3 scripts/review_post.py")
+    )
+    assert post_step["env"]["RUN_ID"] == "${{ github.run_id }}"
+    label = next(s for s in POST["steps"] if "labels" in s.get("run", ""))
+    assert label["continue-on-error"] is True
+    assert "github.event.action == 'labeled'" in label["if"]
+    assert label["run"].strip() == 'gh api -X DELETE "repos/$REPO/issues/$PR/labels/review"'

@@ -10,7 +10,8 @@ only then posts one review with event COMMENT (never approve, never request chan
 
     python scripts/review_post.py REVIEW.json [--dry-run]
 
-Environment: GH_TOKEN, REPO (owner/name), PR (number), HEAD_SHA (the head commit that was reviewed).
+Environment: GH_TOKEN, REPO (owner/name), PR (number), HEAD_SHA (the head commit that was reviewed),
+RUN_ID (this workflow run; written as the body's last line so `pr_guard.py --bot` can verify it).
 Standard library only. Exit codes: 0 posted or nothing to do, 1 invalid review, 2 withheld because
 the text held a secret or personal data.
 """
@@ -34,6 +35,7 @@ CONFIDENCE = ("confirmed", "plausible")
 VERDICTS = ("no_blocking_issues", "blocking_issues")
 MAX_FILE_BYTES = 256 * 1024
 MAX_FINDINGS = 25
+PROVENANCE = "Review run: {run_id} on head {sha}"
 MAX_BODY = 60_000
 # Links in the posted text are kept only for these hosts (the same list the review job may fetch;
 # tests/test_review_workflow.py checks that the two lists agree).
@@ -285,7 +287,9 @@ def finding_text(f: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
-def build(review: dict[str, Any], patches: dict[str, set[int]], sha: str) -> dict[str, Any]:
+def build(
+    review: dict[str, Any], patches: dict[str, set[int]], sha: str, run_id: str = ""
+) -> dict[str, Any]:
     """Return the review payload: clean text, inline comments on changed lines, rest in the body."""
     inline, outside = [], []
     for f in review["findings"]:
@@ -328,15 +332,13 @@ def build(review: dict[str, Any], patches: dict[str, set[int]], sha: str) -> dic
         lines += ["", "**Findings not on a changed line**", "", *outside]
     lines += [
         "",
-        "_Automatic review, advice only. `/address-review` does not act on it. Text was checked"
-        " and cleaned by `scripts/review_post.py` before posting._",
+        "_Automatic review, advice only: `/address-review N --bot` re-proves each finding before"
+        " acting on it. Text was checked and cleaned by `scripts/review_post.py` before posting._",
     ]
-    return {
-        "commit_id": sha,
-        "event": "COMMENT",
-        "body": "\n".join(lines)[:MAX_BODY],
-        "comments": inline,
-    }
+    body = "\n".join(lines)[: MAX_BODY - 100]
+    if run_id:  # written by this script, never by the model; the last line is what is verified
+        body += f"\n\n{PROVENANCE.format(run_id=run_id, sha=sha)}"
+    return {"commit_id": sha, "event": "COMMENT", "body": body, "comments": inline}
 
 
 # --- GitHub ---------------------------------------------------------------------------------
@@ -382,10 +384,12 @@ def main(argv: list[str]) -> int:
         print(__doc__)
         return 1
     repo, pr, sha = (os.environ.get(k, "") for k in ("REPO", "PR", "HEAD_SHA"))
+    run_id = os.environ.get("RUN_ID", "")
     if not (
         re.fullmatch(r"[\w.-]+/[\w.-]+", repo)
         and pr.isdigit()
         and re.fullmatch(r"[0-9a-f]{40}", sha)
+        and re.fullmatch(r"\d*", run_id)
     ):
         print("REPO, PR and HEAD_SHA must be set and well formed")
         return 1
@@ -402,7 +406,7 @@ def main(argv: list[str]) -> int:
             print("PR closed or head changed since the review started: nothing posted")
             return 0
         patches = changed_lines(repo, pr)
-    payload = build(review, patches, sha)
+    payload = build(review, patches, sha, run_id)
     texts = [payload["body"], *(c["body"] for c in payload["comments"])]
     bad = leaks(texts)
     if bad:

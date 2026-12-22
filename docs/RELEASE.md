@@ -70,11 +70,12 @@ development chat. Branch protection on `main` requires every conversation to be 
 | Runs tools | `check.sh`, bandit, pip-audit, `pip list --outdated` | None (CI `check` already runs them) |
 | Web | Any page | Search, and fetch from a fixed list of reference sites |
 | Library and version currency | Looked up on the web | Looked up on the web (PyPI, OSV, release notes) |
-| Trusted by `/address-review` | Yes (your account, and you edit it first) | No: nobody reads it before it is posted |
+| Used by `/address-review` | Always (your account, and you edit it first) | Only with `--bot`, and only after `pr_guard.py` verifies the run (advice, re-proved in the code) |
 | Cost | Your Claude usage | Your token, per run (max 40 turns, 30 minutes) |
 
 Both apply `.claude/review-rubric.md`; the action reads the copy on the PR's base branch, so a PR
-cannot weaken the rules it is reviewed by. Pushing a new commit does not re-review: close and reopen
+cannot weaken the rules it is reviewed by. Pushing a new commit does not re-review: add the label `review`
+to the PR (the workflow takes it off again when it is done; create the label once), close and reopen
 the PR, or run `/review-pr N`.
 
 ## CI
@@ -104,10 +105,15 @@ action is added. Add a network egress allowlist (a hardened runner) if you want 
 Gaps: the action skips itself, and still ends green, when `review.yml` is missing from or differs
 from the copy on the default branch (`main`) and the OIDC path is used; this workflow passes its own
 read-only `github_token`, which avoids that check (it ran on PRs whose base was not `main`). The action
-posts nothing by itself: if no review comment appears, open the run's log. The bot's review is advice,
-not input for `/address-review` (it acts only on your account, because bot text is posted unread and
-could be shaped by the PR or a fetched page). To adopt a finding, tell the development chat which
-ones to fix, or re-post them with `/review-pr N`.
+posts nothing by itself: if no review comment appears, open the run's log. The bot's review is advice. By default `/address-review` ignores it,
+because the text is model output that the PR or a fetched page could have shaped. `/address-review N
+--bot` admits it only when `pr_guard.py` verifies it: author `github-actions[bot]`, the marker, a last
+line `Review run: ID on head SHA` (written by `review_post.py`, never by the model), that SHA is the
+PR's live head, the run is a finished successful `review.yml` pull_request run of this repo on that
+commit, and `review.yml` is identical on the PR and its base branch. That proves where the text came
+from, not that it is harmless, so each finding is re-proved in the code and requests inside it are
+ignored. Limits: anyone who can push a workflow to this repo can post as the bot (write access is
+already trusted), and a PR that changes `review.yml` gets no verified bot review.
 
 ## Before pushing
 Run `bash scripts/check.sh` (add `JOBAGENT_BROWSER_TESTS=1` when browser code changed) and

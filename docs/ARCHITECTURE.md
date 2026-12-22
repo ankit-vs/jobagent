@@ -9,7 +9,7 @@ only in `~/.job-agent/profile.yaml` and `answers.yaml` (never in code, docs, pac
 src/jobagent/   the package (module map and purposes: docs/SCHEMA.md, generated)
 tests/          pytest; fixtures/ holds synthetic HTML; browser tests need JOBAGENT_BROWSER_TESTS=1
 scripts/        check.sh (quality gate), verify_m*.sh (milestone checks), scan_personal.py (personal data),
-                docs_check.py (documentation drift), pr_guard.py (the only route to PR review text),
+                docs_check.py (documentation drift), pr_guard.py (the only route to PR review text; `--bot` for verified automatic reviews),
                 review_post.py (posts the action's review), setup_dev.sh, gen_schema_doc.py,
                 hooks/ (pre_bash.py, post_edit.py: Claude hooks), githooks/ (git pre-commit)
 docs/           ARCHITECTURE (this), SCHEMA (generated), STANDARDS, DECISIONS, RELEASE, DEVELOPMENT,

@@ -12,9 +12,10 @@
 name: review
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, labeled]  # labeled: only the `review` label re-runs it
 concurrency:
-  group: review-${{ github.event.pull_request.number }}
+  # any other label gets its own group, so adding a label never cancels a review in progress
+  group: review-${{ github.event.pull_request.number }}${{ github.event.action == 'labeled' && github.event.label.name != 'review' && format('-other-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 permissions: {}
 jobs:
@@ -22,6 +23,7 @@ jobs:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
       && !github.event.pull_request.draft
+      && (github.event.action != 'labeled' || github.event.label.name == 'review')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -143,4 +145,13 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_ID: ${{ github.run_id }}
         run: python3 scripts/review_post.py review.json
+      - name: Take the re-review label off again
+        if: always() && github.event.action == 'labeled'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$REPO/issues/$PR/labels/review"
