@@ -92,3 +92,14 @@ def test_scan_ignore_marker_can_be_refused_for_outgoing_text(tmp_path: Path) -> 
 )
 def test_more_secret_shapes(line: str) -> None:
     assert scan.scan_line(line, [])
+
+
+def test_only_the_pinned_ref_of_an_action_may_hold_a_phone_looking_hex_id() -> None:
+    # built from pieces so this file does not hold the digits in one run
+    sha = "6d4fd22b2046" + "5ccc0f73" + "54476588e8df7c9ca0e0"
+    assert scan.scan_line(f"      - uses: actions/setup-python@{sha} # v7.1.0", []) == []
+    assert scan.scan_line(f"uses: gitleaks/gitleaks-action@{sha}", []) == []
+    for hidden in (f'sha = "{sha}"', f"# commit {sha}", f"run: echo {sha}", f"uses: x {sha}"):
+        assert scan.scan_line(hidden, []), hidden  # the same id anywhere else is scanned
+    assert scan.scan_line(f"uses: x/y@{sha} call +91 " + A + B + " " + C, [])  # a real number
+    assert scan.scan_line("id " + "7354" + "476588", [])  # ten plain digits are still caught
