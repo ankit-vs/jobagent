@@ -72,9 +72,12 @@ LOCAL_PHONE = re.compile(
     + _SEP
     + r"\d{3})(?![\d]|[.-]\d)"
 )
-# A git commit id or SHA-256 (40 or 64 hex digits with at least one letter, as in a pinned Action)
-# can hold 10 digits that look like a mobile number; it is not a phone number.
-HEX_ID = re.compile(r"\b(?=[0-9a-f]*[a-f])(?:[0-9a-f]{64}|[0-9a-f]{40})\b", re.IGNORECASE)
+# The commit id that pins a GitHub Action (`uses: owner/repo@<40 or 64 hex digits>`) can hold 10
+# digits that look like a mobile number; it is not one. Only this form is skipped: a hex id anywhere
+# else is scanned, so digits cannot hide in a hex-looking string in a doc, a test or a config.
+USES_PIN = re.compile(
+    r"(\buses:\s*[\w./-]+@)(?=[0-9a-f]*[a-f])(?:[0-9a-f]{64}|[0-9a-f]{40})\b", re.IGNORECASE
+)
 SECRETS = (
     ("api key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("api key", re.compile(r"\bsk-[A-Za-z0-9]{20,}")),
@@ -123,7 +126,7 @@ def scan_line(line: str, terms: list[str], honor_ignore: bool = True) -> list[st
         if addr not in ALLOWED_EMAILS and not addr.endswith(ALLOWED_EMAIL_DOMAINS):
             found.append(f"email {mask(addr)}")
     seen: list[tuple[int, int]] = []
-    no_ids = HEX_ID.sub(" ", line)
+    no_ids = USES_PIN.sub(r"\1pinned", line)
     for m in (*PHONE.finditer(no_ids), *LOCAL_PHONE.finditer(no_ids)):
         if any(m.start() < e and s < m.end() for s, e in seen):
             continue  # the same number matched by both patterns: report it once

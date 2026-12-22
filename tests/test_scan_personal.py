@@ -94,8 +94,12 @@ def test_more_secret_shapes(line: str) -> None:
     assert scan.scan_line(line, [])
 
 
-def test_a_pinned_commit_sha_is_not_a_phone_number_but_a_real_number_next_to_it_is() -> None:
-    sha = "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0"  # its digits look like a mobile number
-    assert scan.scan_line(f"uses: actions/setup-python@{sha} # v7.1.0", []) == []
-    assert scan.scan_line(f"uses: x@{sha} call +91 " + A + B + " " + C, [])
+def test_only_the_pinned_ref_of_an_action_may_hold_a_phone_looking_hex_id() -> None:
+    # built from pieces so this file does not hold the digits in one run
+    sha = "6d4fd22b2046" + "5ccc0f73" + "54476588e8df7c9ca0e0"
+    assert scan.scan_line(f"      - uses: actions/setup-python@{sha} # v7.1.0", []) == []
+    assert scan.scan_line(f"uses: gitleaks/gitleaks-action@{sha}", []) == []
+    for hidden in (f'sha = "{sha}"', f"# commit {sha}", f"run: echo {sha}", f"uses: x {sha}"):
+        assert scan.scan_line(hidden, []), hidden  # the same id anywhere else is scanned
+    assert scan.scan_line(f"uses: x/y@{sha} call +91 " + A + B + " " + C, [])  # a real number
     assert scan.scan_line("id " + "7354" + "476588", [])  # ten plain digits are still caught
